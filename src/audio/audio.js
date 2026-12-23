@@ -20,6 +20,7 @@ export class Audio {
     if (this.ready) { this.ctx.resume?.(); return; }
     const c = (this.ctx = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }));
     c.resume?.();
+    try { navigator.audioSession.type = 'playback'; } catch { /* only Safari: play even when the ringer is off */ }
     this.master = c.createGain();
     this.master.gain.value = 0;
     this.master.gain.linearRampToValueAtTime(0.9, c.currentTime + 2.5);

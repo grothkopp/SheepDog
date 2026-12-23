@@ -40,7 +40,7 @@ export class Rig {
     this.focus.x += (x - this.focus.x) * f;
     this.focus.z += (z - this.focus.z) * f;
     this.focus.y += (land.ground(this.focus.x, this.focus.z) - this.focus.y) * (this.first ? 1 : damp(1.4, dt));
-    const want = (title ? 25 : done ? 27 : clamp(27 + spread * 0.5, 27, 46)) * this.zoom;
+    const want = (title ? 25 : done ? 27 : clamp(24 + spread * 0.48, 24, 42)) * this.zoom;
     this.dist += (want - this.dist) * (this.first ? 1 : damp(0.9, dt));
     this.drift = lerp(this.drift, title ? 1 : done ? 0.8 : calm, damp(0.5, dt));
     this.t = (this.t || 0) + dt;
