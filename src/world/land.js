@@ -1,0 +1,571 @@
+// Turns a level description into landscape data: heights, ground cover, water levels,
+// placed objects and distance fields for movement. Pure data, so tests can run it in node.
+import { clamp, lerp, smooth, makeRng, noise2, fbm, ridged, polyDist, spline, inPoly, TAU } from '../core.js';
+
+export const SIZE = 384;            // metres covered by the data grids
+export const HALF = SIZE / 2;
+export const NAV_CELL = 0.5;
+export const NAV_N = 600;           // 300 m of movement field
+export const DIRT_N = SIZE * 2;    // worn-earth map, half-metre texels
+const NAV_HALF = (NAV_N * NAV_CELL) / 2;
+const FAR = 6;                      // distances are clamped to this
+const SEA_BLOCK = 0.22;             // sheep keep their feet dry above this height
+
+export { noise2, fbm, ridged };
+
+export class Land {
+  constructor(level) {
+    this.level = level;
+    this.rng = makeRng(level.seed);
+    this.rivers = (level.rivers || []).map((r) => ({ bank: 7, ...r, pts: spline(r.pts, 2.5) }));
+    this.paths = (level.paths || []).map((p) => ({ width: 1.5, strength: 0.8, ...p, pts: spline(p.pts, 2.5) }));
+    this.walls = (level.walls || []).map((w) => ({ kind: 'wall', ...w, pts: w.straight ? w.pts : spline(w.pts, 1.6, w.closed) }));
+    this.bridges = (level.bridges || []).map((b) => ({ len: 11, width: 4.2, yaw: 0, ...b }));
+    this.trees = [];
+    this.rocks = [];
+    this.shrubs = [];
+    this.houses = (level.houses || []).map((h) => ({ w: 5, d: 9, kind: 'cottage', ...h }));
+    this.goal = { ...level.goal };
+    this.#pen();
+    this.#riverLevels();
+    this.#heights();
+    this.#placeBridges();
+    this.#cover();
+    this.#scatter();
+    this.#fields();
+  }
+
+  // ---- heights -------------------------------------------------------------
+
+  #pen() {
+    const g = this.goal;
+    if (g.type !== 'pen') return;
+    // rectangle with a gate in the middle of one side
+    const { x, z, w, d, yaw = 0, gate = 5, side = 's' } = g;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const T = (px, pz) => [x + px * c + pz * s, z - px * s + pz * c];
+    const hw = w / 2, hd = d / 2, q = gate / 2;
+    const corner = { nw: [-hw, -hd], ne: [hw, -hd], se: [hw, hd], sw: [-hw, hd] };
+    g.poly = [corner.nw, corner.ne, corner.se, corner.sw].map((p) => T(...p));
+    const sides = { n: ['nw', 'ne', 0, -1], e: ['ne', 'se', 1, 0], s: ['se', 'sw', 0, 1], w: ['sw', 'nw', -1, 0] };
+    for (const [k, [a, b, nx, nz]] of Object.entries(sides)) {
+      const A = corner[a], B = corner[b];
+      if (k !== side) {
+        this.walls.push({ kind: g.wall || 'fence', pts: [T(...A), T(...B)], straight: true });
+      } else {
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]), t0 = 0.5 - q / L, t1 = 0.5 + q / L;
+        const M0 = [lerp(A[0], B[0], t0), lerp(A[1], B[1], t0)], M1 = [lerp(A[0], B[0], t1), lerp(A[1], B[1], t1)];
+        this.walls.push({ kind: g.wall || 'fence', pts: [T(...A), T(...M0)], straight: true });
+        this.walls.push({ kind: g.wall || 'fence', pts: [T(...M1), T(...B)], straight: true });
+        g.gateA = T(...M0);
+        g.gateB = T(...M1);
+        g.gateMid = [(g.gateA[0] + g.gateB[0]) / 2, (g.gateA[1] + g.gateB[1]) / 2];
+        g.out = [nx * c + nz * s, -nx * s + nz * c];
+      }
+    }
+  }
+
+  base(x, z) {
+    return this.level.ground(x, z);
+  }
+
+  #riverLevels() {
+    for (const r of this.rivers) {
+      const y = [];
+      let prev = Infinity;
+      for (const [x, z] of r.pts) {
+        prev = Math.max(0.02, Math.min(prev, this.base(x, z) - (r.depth ?? 0.7)));
+        y.push(prev);
+      }
+      for (let k = 0; k < 3; k++) {
+        const c = y.slice();
+        for (let i = 1; i < y.length - 1; i++) y[i] = (c[i - 1] + c[i] * 2 + c[i + 1]) / 4;
+      }
+      r.y = y;
+      let mx = -Infinity, Mx = Infinity, mz = -Infinity, Mz = Infinity;
+      for (const [px, pz] of r.pts) { mx = Math.max(mx, px); Mx = Math.min(Mx, px); mz = Math.max(mz, pz); Mz = Math.min(Mz, pz); }
+      r.box = [Mx - 25, mx + 25, Mz - 25, mz + 25];
+    }
+  }
+
+  /** Full terrain height including river beds (slow, used to fill the grid and the far mesh). */
+  shape(x, z) {
+    let h = lerp(this.base(x, z), -12, smooth(480, 590, Math.max(Math.abs(x), Math.abs(z))));
+    const o = this._o || (this._o = {});
+    for (const r of this.rivers) {
+      if (x < r.box[0] || x > r.box[1] || z < r.box[2] || z > r.box[3]) continue;
+      polyDist(r.pts, x, z, o);
+      const hw = (r.width / 2) * (0.85 + 0.45 * noise2(x * 0.09 + 3, z * 0.09));
+      if (o.d > hw + r.bank) continue;
+      const wy = lerp(r.y[o.i], r.y[Math.min(o.i + 1, r.y.length - 1)], o.t);
+      const target = o.d < hw ? wy - 0.85 * (1 - (o.d / hw) ** 2) : lerp(wy + 0.05, wy + 0.5, smooth(hw, hw + 2, o.d));
+      if (o.d < hw) h = Math.min(h, target);
+      else if (h > wy - 2.5) h = lerp(Math.min(target, Math.max(h, wy + 0.1)), h, smooth(hw + 0.8, hw + r.bank, o.d));
+    }
+    return h;
+  }
+
+  #heights() {
+    const H = (this.H = new Float32Array(SIZE * SIZE));
+    const W = (this.W = new Float32Array(SIZE * SIZE).fill(0)); // water surface height, 0 = sea
+    const o = {};
+    for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
+      const x = i + 0.5 - HALF, z = j + 0.5 - HALF, k = j * SIZE + i;
+      H[k] = this.shape(x, z);
+    }
+    for (const l of this.level.lakes || []) {
+      this.#cells(l.x, l.z, Math.max(l.rx, l.rz), (k, x, z) => {
+        if (Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) < 1) W[k] = l.y;
+      });
+    }
+    for (const r of this.rivers) {
+      const R = r.width / 2 + 5;
+      for (let i = 0; i < r.pts.length; i++) {
+        const [px, pz] = r.pts[i];
+        this.#cells(px, pz, R, (k, x, z) => {
+          polyDist(r.pts, x, z, o);
+          if (o.d < R) W[k] = lerp(r.y[o.i], r.y[Math.min(o.i + 1, r.y.length - 1)], o.t);
+        });
+      }
+    }
+  }
+
+  #cells(cx, cz, R, fn) {
+    const i0 = Math.max(0, Math.floor(cx - R + HALF)), i1 = Math.min(SIZE - 1, Math.ceil(cx + R + HALF));
+    const j0 = Math.max(0, Math.floor(cz - R + HALF)), j1 = Math.min(SIZE - 1, Math.ceil(cz + R + HALF));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * SIZE + i, i + 0.5 - HALF, j + 0.5 - HALF);
+  }
+
+  static sample(A, x, z) {
+    const fx = clamp(x + HALF - 0.5, 0, SIZE - 1.001), fz = clamp(z + HALF - 0.5, 0, SIZE - 1.001);
+    const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * SIZE + i;
+    return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + SIZE] * (1 - u) + A[k + SIZE + 1] * u) * v;
+  }
+
+  /** Bare terrain height. */
+  height(x, z) { return Land.sample(this.H, x, z); }
+
+  /** Height to stand on, including bridge decks. */
+  ground(x, z) {
+    let h = this.height(x, z);
+    for (const b of this.bridges) {
+      const dx = x - b.x, dz = z - b.z;
+      const u = dx * b.c + dz * b.s, v = -dx * b.s + dz * b.c; // u along, v across
+      if (Math.abs(u) < b.len / 2 && Math.abs(v) < b.width / 2) h = Math.max(h, this.deck(b, u));
+    }
+    return h;
+  }
+
+  deck(b, u) {
+    const t = u / (b.len / 2);
+    return lerp(b.y0, b.y1, t * 0.5 + 0.5) + 0.35 * (1 - t * t);
+  }
+
+  water(x, z) { return Land.sample(this.W, x, z); }
+
+  slope(x, z) {
+    const a = this.height(x + 1, z) - this.height(x - 1, z), b = this.height(x, z + 1) - this.height(x, z - 1);
+    return Math.hypot(a, b) / 2;
+  }
+
+  #placeBridges() {
+    for (const b of this.bridges) {
+      b.c = Math.cos(b.yaw);
+      b.s = Math.sin(b.yaw);
+      const e = b.len / 2, wy = this.water(b.x, b.z), run = 13;
+      const end = (q) => {
+        const X = (u) => b.x + b.c * u * q, Z = (u) => b.z + b.s * u * q;
+        const y = Math.max(this.height(X(e), Z(e)), wy + (b.stone ? 1.7 : 0.7)), far = this.height(X(e + run), Z(e + run));
+        // ramp the banks so the way onto the bridge is easy to walk
+        this.#cells(X(e + run / 2), Z(e + run / 2), run, (k, x, z) => {
+          const u = ((x - b.x) * b.c + (z - b.z) * b.s) * q - e, v = Math.abs(-(x - b.x) * b.s + (z - b.z) * b.c);
+          if (u < -1.5 || u > run) return;
+          const f = smooth(b.width / 2 + 11 + 5 * noise2(x * 0.15, z * 0.15), b.width / 2 + 0.6, v) * smooth(run, run - 4, u);
+          this.H[k] = lerp(this.H[k], lerp(y, far, smooth(0, run, u)) - 0.05, f);
+        });
+        return y;
+      };
+      b.y0 = end(-1);
+      b.y1 = end(1);
+    }
+  }
+
+  // ---- ground cover ----------------------------------------------------------
+
+  #cover() {
+    // r dirt, g heather, b sand, a grass length
+    const C = (this.C = new Uint8Array(SIZE * SIZE * 4));
+    const lv = this.level, o = {};
+    // worn earth lives in its own finer map, so wheel ruts stay crisp
+    const D = (this.D = new Uint8Array(DIRT_N * DIRT_N));
+    const wear = (cx, cz, R, fn) => {
+      const q = DIRT_N / SIZE, i0 = Math.max(0, Math.floor((cx - R + HALF) * q)), i1 = Math.min(DIRT_N - 1, Math.ceil((cx + R + HALF) * q));
+      const j0 = Math.max(0, Math.floor((cz - R + HALF) * q)), j1 = Math.min(DIRT_N - 1, Math.ceil((cz + R + HALF) * q));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const v = 255 * clamp(fn((i + 0.5) / q - HALF, (j + 0.5) / q - HALF)), k = j * DIRT_N + i;
+        if (v > D[k]) D[k] = v;
+      }
+    };
+    for (const p of this.paths) {
+      p.pts.forEach(([px, pz], i) => {
+        const near = p.pts.slice(Math.max(0, i - 2), i + 3);
+        wear(px, pz, 3.4, (x, z) => {
+          polyDist(near, x, z, o);
+          const fray = noise2(x * 0.35, z * 0.35), gone = smooth(0.18, 0.5, noise2(x * 0.09 + 7, z * 0.09));
+          if (p.ruts === false) return p.strength * smooth(0.9 + fray, 0.2, o.d) * gone;
+          const rut = smooth(0.62 + fray * 0.3, 0.1, Math.abs(o.d - 1.05));
+          return p.strength * (rut * (0.55 + 0.45 * gone) + smooth(1.9, 0.6, o.d) * 0.22 * gone);
+        });
+      });
+    }
+    for (const d of lv.dirt || []) {
+      wear(d.x, d.z, d.r * 1.5, (x, z) => {
+        const q = Math.hypot(x - d.x, z - d.z) + (noise2(x * 0.3, z * 0.3) - 0.5) * d.r * 0.9;
+        return (d.s ?? 0.8) * smooth(d.r, d.r * 0.3, q);
+      });
+    }
+    for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
+      const x = i + 0.5 - HALF, z = j + 0.5 - HALF, k = j * SIZE + i;
+      const h = this.H[k], s = this.slope(x, z), wy = this.W[k];
+      const wx = (noise2(x * 0.03 + 70, z * 0.03) - 0.5) * 60, wz = (noise2(x * 0.03, z * 0.03 + 70) - 0.5) * 60;
+      let heather = lv.heather ? clamp(lv.heather(x + wx * 0.8, z + wz * 0.8)) : 0;
+      heather *= smooth(0.42, 0.6, noise2(x * 0.07 + 9, z * 0.07) * 0.6 + noise2(x * 0.23, z * 0.23) * 0.4 + heather * 0.25);
+      let sand = lv.sand ? clamp(lv.sand(x, z, h)) : smooth(1.6, 0.5, h);
+      // river shingle, only here and there on the inside of bends
+      if (wy > 0.001 || this.rivers.length) {
+        const shore = wy > 0 ? smooth(0.42, 0.1, h - wy) : 0;
+        sand = Math.max(sand, shore * smooth(0.35, 0.6, noise2(x * 0.06 + 4, z * 0.06 + 40)));
+      }
+      const len = clamp(0.35 + 0.75 * (fbm(x * 0.045 + 50, z * 0.045, 3) - 0.25) * 1.5);
+      const dirt = D[(j * 2) * DIRT_N + i * 2] / 255;
+      C[k * 4] = 255 * dirt;
+      C[k * 4 + 1] = 255 * heather;
+      C[k * 4 + 2] = 255 * sand;
+      C[k * 4 + 3] = 255 * clamp(len * (1 - dirt) * (1 - sand) * (1 - smooth(0.7, 1.1, s)) * smooth(0.0, 0.25, h - wy));
+    }
+  }
+
+  cover(x, z, c) {
+    const i = clamp(Math.floor(x + HALF), 0, SIZE - 1), j = clamp(Math.floor(z + HALF), 0, SIZE - 1);
+    return this.C[(j * SIZE + i) * 4 + c] / 255;
+  }
+
+  // ---- objects -----------------------------------------------------------------
+
+  /** Is this spot free of water, paths, walls and the goal? */
+  free(x, z, r = 1, { path = true, wall = 1 } = {}) {
+    if (path && this.cover(x, z, 0) > 0.12) return false;
+    if (this.height(x, z) < this.water(x, z) + 0.3) return false;
+    if (this.slope(x, z) > 0.9) return false;
+    const g = this.goal;
+    if (g.type === 'pen') {
+      if (Math.hypot(x - g.x, z - g.z) < Math.hypot(g.w, g.d) / 2 + 1.5 + r) return false;
+      const mx = g.gateMid[0] + g.out[0] * 9, mz = g.gateMid[1] + g.out[1] * 9;
+      if (Math.hypot(x - mx, z - mz) < 9 + r) return false;
+    }
+    if (wall) for (const w of this.walls) {
+      if (polyDist(w.pts, x, z, this._o).d < wall + r) return false;
+    }
+    for (const h of this.houses) if (Math.hypot(x - h.x, z - h.z) < 7 + r) return false;
+    for (const b of this.bridges) if (Math.hypot(x - b.x, z - b.z) < b.len * 0.75 + r) return false;
+    for (const s of this.level.keep || []) if (Math.hypot(x - s[0], z - s[1]) < s[2] + r) return false;
+    return true;
+  }
+
+  #scatter() {
+    const rng = this.rng, lv = this.level;
+    const treeR = { oak: 3.4, ash: 2.6, thorn: 1.9, spruce: 2.2, birch: 1.9 };
+    const addTree = (t) => {
+      const y = this.height(t.x, t.z);
+      this.trees.push({ rot: rng() * TAU, scale: 1, tint: rng(), ...t, y });
+    };
+    for (const t of lv.trees || []) {
+      if (!t.n) { addTree(t); continue; }
+      const types = [].concat(t.type);
+      let tries = t.n * 14, n = 0;
+      while (n < t.n && tries-- > 0) {
+        const a = rng() * TAU, q = Math.sqrt(rng());
+        const x = t.x + Math.cos(a) * q * t.rx, z = t.z + Math.sin(a) * q * (t.rz ?? t.rx);
+        const type = rng.pick(types), sc = rng.range(0.75, 1.2) * (t.scale || 1);
+        const gap = treeR[type] * sc * (t.gap || 1);
+        if (!this.free(x, z, 1.2) || this.trees.some((q2) => Math.hypot(q2.x - x, q2.z - z) < gap + 1)) continue;
+        addTree({ type, x, z, scale: sc });
+        n++;
+      }
+    }
+    for (const r of lv.rocks || []) {
+      if (!r.n) { this.rocks.push({ rot: rng() * TAU, sy: 0.75, v: rng.int(0, 3), ...r, y: this.height(r.x, r.z) }); continue; }
+      let tries = r.n * 8, n = 0;
+      while (n < r.n && tries-- > 0) {
+        const a = rng() * TAU, q = Math.sqrt(rng());
+        const x = r.x + Math.cos(a) * q * r.rx, z = r.z + Math.sin(a) * q * (r.rz ?? r.rx);
+        if (!this.free(x, z, 0.5, { wall: 2.2 })) continue; // no narrow gaps along walls
+        this.rocks.push({ x, z, y: this.height(x, z), r: rng.range(...(r.size || [0.25, 0.9])), sy: rng.range(0.55, 0.95), rot: rng() * TAU, v: rng.int(0, 3) });
+        n++;
+      }
+    }
+    // stones along the banks and in the stream
+    for (const r of this.rivers) {
+      for (let i = 1; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1];
+        const l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l;
+        const many = noise2(i * 0.21, r.width) > 0.55 ? 6 : 2; // riffles and quiet stretches
+        for (let k = 0; k < many; k++) {
+          if (rng() > 0.62) continue;
+          const off = rng.sign() * (r.width / 2) * rng.range(0.55, 1.3);
+          const x = ax + nx * off + rng.range(-1, 1), z = az + nz * off + rng.range(-1, 1);
+          if (this.bridges.some((b) => Math.hypot(x - b.x, z - b.z) < b.len / 2 + 6)) continue; // keep the way over free
+          if ((lv.fords || []).some((f) => Math.hypot(x - f[0], z - f[1]) < f[2] + 1)) continue;
+          if (Math.abs(x) > HALF - 5 || Math.abs(z) > HALF - 5) continue;
+          this.rocks.push({ x, z, y: this.height(x, z), r: rng.range(0.25, 0.95), sy: 0.7, rot: rng() * TAU, v: rng.int(0, 3), wet: 1 });
+        }
+      }
+    }
+    const tufts = { kind: 'tussock', x: 0, z: 0, rx: 125, n: 260 };
+    for (const s of [...(lv.shrubs || []), tufts]) {
+      let tries = s.n * 6, n = 0;
+      while (n < s.n && tries-- > 0) {
+        const a = rng() * TAU, q = Math.sqrt(rng());
+        const x = s.x + Math.cos(a) * q * s.rx, z = s.z + Math.sin(a) * q * (s.rz ?? s.rx);
+        if (!this.free(x, z, 0.7, { wall: 0.4 })) continue;
+        if (s.kind === 'tussock' && this.cover(x, z, 2) > 0.2) continue;
+        const scale = rng.range(0.6, 1.25) * (s.scale || 1);
+        this.shrubs.push({ kind: s.kind, x, z, y: this.height(x, z), scale, rot: rng() * TAU });
+        n++;
+      }
+    }
+  }
+
+  // ---- movement fields -----------------------------------------------------------
+
+  #fields() {
+    const N = NAV_N, n = N * N, lv = this.level;
+    const sheepMask = new Uint8Array(n), dogMask = new Uint8Array(n);
+    const bound = lv.bounds;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = (i + 0.5) * NAV_CELL - NAV_HALF, z = (j + 0.5) * NAV_CELL - NAV_HALF, k = j * N + i;
+      const out = !inPoly(bound, x, z);
+      const h = this.height(x, z), w = this.water(x, z);
+      const steep = this.slope(x, z) > 1.05 && w < 0.03;
+      let wet = h < Math.max(w + 0.02, SEA_BLOCK);
+      let deep = h < -0.75 && w < 0.03;
+      let steepS = steep;
+      for (const b of this.bridges) {
+        const dx = x - b.x, dz = z - b.z;
+        if (Math.abs(dx * b.c + dz * b.s) < b.len / 2 + 0.5 && Math.abs(-dx * b.s + dz * b.c) < b.width / 2) wet = steepS = deep = false;
+      }
+      for (const f of lv.fords || []) if (Math.hypot(x - f[0], z - f[1]) < f[2]) wet = false;
+      sheepMask[k] = out || wet || steepS ? 1 : 0;
+      dogMask[k] = out || deep || steep ? 1 : 0;
+    }
+    const S = (this.sheepField = edt(sheepMask, N));
+    const D = (this.dogField = edt(dogMask, N));
+    const J = (this.hopField = new Float32Array(n).fill(FAR));
+
+    const seg = (F, ax, az, bx, bz, r) => {
+      const R = FAR + r;
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1e-6;
+      this.#navCells(Math.min(ax, bx) - R, Math.max(ax, bx) + R, Math.min(az, bz) - R, Math.max(az, bz) + R, (k, x, z) => {
+        const t = clamp(((x - ax) * dx + (z - az) * dz) / l2);
+        const d = Math.hypot(x - ax - dx * t, z - az - dz * t) - r;
+        if (d < F[k]) F[k] = d;
+      });
+    };
+    const circle = (F, x, z, r) => seg(F, x, z, x, z, r);
+
+    for (const w of this.walls) {
+      const r = w.kind === 'fence' ? 0.18 : 0.42;
+      for (let i = 0; i < w.pts.length - 1; i++) {
+        const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1];
+        seg(S, ax, az, bx, bz, r);
+        seg(J, ax, az, bx, bz, r);
+      }
+    }
+    for (const b of this.bridges) for (const s of [-1, 1]) {
+      const ox = -b.s * s * b.width * 0.5, oz = b.c * s * b.width * 0.5, e = b.len / 2;
+      const A = [b.x - b.c * e + ox, b.z - b.s * e + oz], B = [b.x + b.c * e + ox, b.z + b.s * e + oz];
+      seg(S, ...A, ...B, 0.15);
+      seg(J, ...A, ...B, 0.1); // a dog simply jumps off
+    }
+    for (const t of this.trees) {
+      const r = { oak: 0.75, ash: 0.45, thorn: 0.35, spruce: 0.4, birch: 0.25 }[t.type] * t.scale;
+      circle(S, t.x, t.z, r + 0.1);
+      circle(D, t.x, t.z, r);
+    }
+    for (const r of this.rocks) {
+      if (r.r < 0.32) continue;
+      circle(S, r.x, r.z, r.r * 0.85);
+      if (r.wet) circle(J, r.x, r.z, r.r * 0.5); // Pip hops over stones in the stream
+      else if (r.r > 0.6) circle(D, r.x, r.z, r.r * 0.75);
+    }
+    for (const s of this.shrubs) if (s.kind === 'gorse') circle(S, s.x, s.z, s.scale * 0.75);
+    for (const p of lv.solids || []) { circle(S, p[0], p[1], p[2]); circle(D, p[0], p[1], p[2]); }
+    for (const h of this.houses) {
+      const c = Math.cos(h.yaw || 0), s = Math.sin(h.yaw || 0), r = h.w / 2, e = h.d / 2 - r;
+      const A = [h.x - s * e, h.z - c * e], B = [h.x + s * e, h.z + c * e];
+      seg(S, ...A, ...B, r + 0.4);
+      seg(D, ...A, ...B, r + 0.2);
+    }
+    this.#flow();
+    // nooks between boulders that no sheep could leave again count as solid
+    const nook = new Uint8Array(n);
+    let any = false;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = j * N + i;
+      if (S[k] < 0.4 || sheepMask[k]) continue;
+      if (this.flow[Math.floor((j * NAV_CELL)) * this.flowN + Math.floor(i * NAV_CELL)] !== Infinity || this.#nearWay(i * NAV_CELL, j * NAV_CELL)) continue;
+      nook[k] = 1; any = true;
+    }
+    if (any) { const E = edt(nook, N); for (let k = 0; k < n; k++) if (E[k] < S[k]) S[k] = E[k]; }
+  }
+  #nearWay(x, z) {
+    const N = this.flowN, i = Math.floor(x), j = Math.floor(z);
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (this.flow[clamp(j + b, 0, N - 1) * N + clamp(i + a, 0, N - 1)] !== Infinity) return true;
+    return false;
+  }
+
+  #navCells(x0, x1, z0, z1, fn) {
+    const i0 = Math.max(0, Math.floor((x0 + NAV_HALF) / NAV_CELL)), i1 = Math.min(NAV_N - 1, Math.ceil((x1 + NAV_HALF) / NAV_CELL));
+    const j0 = Math.max(0, Math.floor((z0 + NAV_HALF) / NAV_CELL)), j1 = Math.min(NAV_N - 1, Math.ceil((z1 + NAV_HALF) / NAV_CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      fn(j * NAV_N + i, (i + 0.5) * NAV_CELL - NAV_HALF, (j + 0.5) * NAV_CELL - NAV_HALF);
+    }
+  }
+
+  /** Bilinear distance and gradient lookup. out = {d, gx, gz} */
+  static field(F, x, z, out) {
+    const fx = clamp((x + NAV_HALF) / NAV_CELL - 0.5, 0, NAV_N - 1.001), fz = clamp((z + NAV_HALF) / NAV_CELL - 0.5, 0, NAV_N - 1.001);
+    const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * NAV_N + i;
+    const a = F[k], b = F[k + 1], c = F[k + NAV_N], d = F[k + NAV_N + 1];
+    out.d = (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    let gx = (b - a) * (1 - v) + (d - c) * v, gz = (c - a) * (1 - u) + (d - b) * u;
+    const l = Math.hypot(gx, gz) || 1;
+    out.gx = gx / l;
+    out.gz = gz / l;
+    return out;
+  }
+
+  /** Distance-to-goal field for sheep: used as a very light nudge and by the tests. */
+  #flow() {
+    const N = NAV_N / 2, cell = 1; // 1 m cells
+    const cost = new Float32Array(N * N), dist = (this.flow = new Float32Array(N * N).fill(Infinity));
+    const o = {};
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const d = Land.field(this.sheepField, i + 0.5 - NAV_HALF, j + 0.5 - NAV_HALF, o).d;
+      cost[j * N + i] = d < 0.55 ? Infinity : 1 + 3 * smooth(3.5, 0.5, d);
+    }
+    const heap = new Heap();
+    const [gx, gz] = [this.goal.x, this.goal.z];
+    const s = Math.floor(gz + NAV_HALF) * N + Math.floor(gx + NAV_HALF);
+    dist[s] = 0;
+    heap.push(s, 0);
+    while (heap.n) {
+      const k = heap.pop(), dk = dist[k], ki = k % N, kj = (k / N) | 0;
+      if (heap.key > dk + 0.001) continue; // stale entry (dist is float32)
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const a = ki + di, b = kj + dj;
+        if (a < 0 || b < 0 || a >= N || b >= N) continue;
+        const m = b * N + a;
+        if (cost[m] === Infinity || (di && dj && (cost[kj * N + a] === Infinity || cost[b * N + ki] === Infinity))) continue;
+        const nd = dk + cost[m] * (di && dj ? 1.414 : 1) * cell;
+        if (nd < dist[m]) { dist[m] = nd; heap.push(m, nd); }
+      }
+    }
+    this.flowN = N;
+  }
+
+  goalDist(x, z) {
+    const N = this.flowN, i = clamp(Math.floor(x + NAV_HALF), 1, N - 2), j = clamp(Math.floor(z + NAV_HALF), 1, N - 2);
+    return this.flow[j * N + i];
+  }
+
+  /** Unit direction of the walkable way to the goal, or null. */
+  goalDir(x, z, out) {
+    const N = this.flowN, i = clamp(Math.floor(x + NAV_HALF), 2, N - 3), j = clamp(Math.floor(z + NAV_HALF), 2, N - 3);
+    const here = this.flow[j * N + i];
+    let gx = 0, gz = 0;
+    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+      const d = this.flow[(j + b) * N + i + a];
+      if (d === Infinity || (!a && !b)) continue;
+      const w = (here === Infinity ? 1000 : here) - d, l = Math.hypot(a, b);
+      if (w > 0) { gx += (a / l) * w; gz += (b / l) * w; }
+    }
+    const l = Math.hypot(gx, gz);
+    if (l < 1e-5) return null;
+    out.x = gx / l;
+    out.z = gz / l;
+    return out;
+  }
+
+  inGoal(x, z, margin = 0) {
+    const g = this.goal;
+    if (g.type === 'pen') {
+      if (!inPoly(g.poly, x, z)) return false;
+      return !margin || (x - g.gateMid[0]) * -g.out[0] + (z - g.gateMid[1]) * -g.out[1] > margin;
+    }
+    return Math.hypot(x - g.x, z - g.z) < g.r - margin;
+  }
+}
+
+/** Euclidean distance to the nearest masked cell (metres, clamped, negative inside). */
+function edt(mask, N) {
+  const out = pass(mask, N, 1), inn = pass(mask, N, 0);
+  for (let i = 0; i < out.length; i++) {
+    const v = mask[i] ? -(Math.sqrt(inn[i]) - 0.5) : Math.sqrt(out[i]) - 0.5;
+    out[i] = clamp(v * NAV_CELL, -FAR, FAR);
+  }
+  return out;
+}
+function pass(mask, N, want) {
+  const INF = 1e8, g = new Float32Array(N * N);
+  for (let i = 0; i < g.length; i++) g[i] = mask[i] === want ? 0 : INF;
+  const f = new Float32Array(N), v = new Int32Array(N), z = new Float32Array(N + 1);
+  const line = (off, st) => {
+    for (let i = 0; i < N; i++) f[i] = g[off + i * st];
+    let k = 0;
+    v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < N; q++) {
+      let s;
+      do { const p = v[k]; s = (f[q] + q * q - f[p] - p * p) / (2 * q - 2 * p); } while (s <= z[k] && --k > -1);
+      k++;
+      v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < N; q++) {
+      while (z[k + 1] < q) k++;
+      g[off + q * st] = (q - v[k]) ** 2 + f[v[k]];
+    }
+  };
+  for (let x = 0; x < N; x++) line(x, N);
+  for (let y = 0; y < N; y++) line(y * N, 1);
+  return g;
+}
+
+class Heap {
+  constructor() { this.k = []; this.v = []; this.n = 0; this.key = 0; }
+  push(v, key) {
+    let i = this.n++;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (this.k[p] <= key) break;
+      this.k[i] = this.k[p]; this.v[i] = this.v[p]; i = p;
+    }
+    this.k[i] = key; this.v[i] = v;
+  }
+  pop() {
+    const v = this.v[0];
+    this.key = this.k[0];
+    const key = this.k[--this.n], val = this.v[this.n];
+    let i = 0;
+    for (;;) {
+      let c = i * 2 + 1;
+      if (c >= this.n) break;
+      if (c + 1 < this.n && this.k[c + 1] < this.k[c]) c++;
+      if (this.k[c] >= key) break;
+      this.k[i] = this.k[c]; this.v[i] = this.v[c]; i = c;
+    }
+    this.k[i] = key; this.v[i] = val;
+    return v;
+  }
+}

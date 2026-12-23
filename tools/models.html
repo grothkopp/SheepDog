@@ -1,0 +1,29 @@
+<!doctype html><body style="margin:0"><canvas id="c"></canvas><script type="module">
+// Dev page: all animals in a row of poses.
+import * as THREE from 'three';
+import { installChunks, initGlobals, G, patch } from '../src/gfx/globals.js';
+import { Pip } from '../src/creatures/pip.js';
+import { Herd, RIGS } from '../src/creatures/herd.js';
+import * as B from '../src/creatures/bodies.js';
+import { Sky } from '../src/world/sky.js';
+installChunks(); initGlobals();
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+r.setSize(1400, 700); r.toneMapping = THREE.CustomToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene(); s.fog = new THREE.Fog(0, 1, 100); const sky = new Sky(1); s.add(sky.group); sky.blend('morning', 'morning', 0);
+G.uSunDir.value.set(.4, .6, .7).normalize();
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), patch(new THREE.MeshLambertMaterial({ color: '#6a9a35' }), 'floor')); fl.receiveShadow = true; s.add(fl);
+const land = { ground: () => 0 };
+const poses = [{}, { speed: 1.4, phase: 1 }, { speed: 4.8, phase: .9 }, { speed: 10, phase: .6 }, { speed: 10, phase: 2.6 }, { pose: 'lie' }, { pose: 'sit', wag: 1 }, { speed: 6, hop: .3, air: .8 }];
+poses.forEach((p, i) => {
+  const d = new Pip({ x: -5.3 + i * 1.5, z: 1.6, y: 0, heading: i === 0 ? .5 : 0, speed: 0, phase: 0, pose: 'stand', turn: 0, hop: 0, air: 0, wag: 0, barkT: 9, ...p });
+  for (let k = 0; k < 90; k++) d.update(1 / 30, land); s.add(d.group);
+});
+const sh = (o) => ({ x: 0, y: 0, z: -.6, heading: 0, phase: 0, speed: 0, graze: 0, lie: 0, size: 1, hop: 0, look: 0, tint: [.06, .055, .05, 1], ...o });
+s.add(new Herd(B.sheepBody(), [sh({ x: -5 }), sh({ x: -3.4, graze: 1, tint: [.75, .66, .52, 0] }), sh({ x: -1.8, speed: 2, phase: 1 }), sh({ x: -.2, speed: 6, phase: 1 }), sh({ x: 1.4, lie: 1, tint: [.75, .66, .52, 2] }), sh({ x: 2.8, size: .58 }), sh({ x: 4.2, heading: 1.2 })], RIGS.sheep, { sheep: true }).mesh);
+const one = (g, rig, x, z, o = {}) => s.add(new Herd(g, [sh({ x, z, tint: [1, 1, 1, 0], ...o })], RIGS[rig]).mesh);
+one(B.hareBody(), 'hare', -5, -3); one(B.hareBody(), 'hare', -4, -3, { speed: 6, phase: 1, hop: .2 }); one(B.foxBody(), 'fox', -2.6, -3); one(B.donkeyBody(), 'donkey', -.4, -3.2); one(B.donkeyBody(), 'donkey', 1.8, -3.2, { graze: 1 });
+one(B.sealBody(), 'still', 3.6, -3); one(B.puffinBody(), 'still', 5, -2.6); one(B.heronBody(), 'still', 5.6, -3); one(B.farmerBody(), 'still', 6.6, -3);
+const c = new THREE.PerspectiveCamera(24, 2, .1, 100);
+window.shot = (x, y, z, tx, ty, tz) => { c.position.set(x, y, z); c.lookAt(tx, ty, tz); sky.follow(0, 0, 0, 12); r.render(s, c); return r.info.render.triangles; };
+window.ready = 1;
+</script>

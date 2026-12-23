@@ -1,0 +1,43 @@
+// Light and weather. A level blends from its first mood to its last as the flock comes home.
+export const MOODS = {
+  mist: { // early morning, dew, fog in the hollows
+    az: 112, el: 21, sun: '#ffe2b0', sunI: 2.7, sky: '#86aebf', horizon: '#e2e4d6', fog: '#ccd9d0', fogSun: '#ffeec6',
+    dens: 0.0042, mistH: 4.5, mist: 0.85, hemi: '#d2dedd', hemiG: '#6f8a3c', hemiI: 1.3, exp: 0.98, sat: 1.1, warm: 0.15,
+    cloud: 0.5, shade: 0.25, sea: '#2f6c80', wind: 0.35, stars: 0,
+  },
+  morning: { // mist has lifted, everything glows green
+    az: 128, el: 40, sun: '#fff0d2', sunI: 2.9, sky: '#5f9fd0', horizon: '#c7dde2', fog: '#a9c6cf', fogSun: '#fbf0d8',
+    dens: 0.0026, mistH: 3, mist: 0.35, hemi: '#cfe0e4', hemiG: '#7d9a3e', hemiI: 1.2, exp: 0.98, sat: 1.14, warm: 0.1,
+    cloud: 0.45, shade: 0.42, sea: '#1f6d88', wind: 0.55, stars: 0,
+  },
+  sea: { // noon on the cliffs, salty haze
+    az: 215, el: 48, sun: '#fff6e4', sunI: 2.9, sky: '#5c98c6', horizon: '#c3d8e2', fog: '#aac5d4', fogSun: '#eef3ee',
+    dens: 0.0030, mistH: 6, mist: 0.75, hemi: '#bfd8ec', hemiG: '#66823c', hemiI: 1.2, exp: 0.97, sat: 1.13, warm: 0,
+    cloud: 0.55, shade: 0.45, sea: '#22647f', wind: 0.85, stars: 0,
+  },
+  shower: { // soft rain, silver light
+    az: 208, el: 38, sun: '#dfe8ea', sunI: 1.15, sky: '#7d929e', horizon: '#b4c1c4', fog: '#9fb0b4', fogSun: '#c5cdca',
+    dens: 0.0062, mistH: 8, mist: 0.8, hemi: '#b9c9d1', hemiG: '#5f7843', hemiI: 1.75, exp: 0.95, sat: 1.05, warm: -0.1,
+    cloud: 0.95, shade: 0.3, sea: '#3c6470', wind: 0.9, rain: 1, stars: 0,
+  },
+  after: { // sun after rain, rainbow
+    az: 204, el: 24, sun: '#ffe7b8', sunI: 3.1, sky: '#5e93b8', horizon: '#d5dccf', fog: '#b0c4c4', fogSun: '#ffeabf',
+    dens: 0.0030, mistH: 4, mist: 0.55, hemi: '#bdd3e2', hemiG: '#728c3f', hemiI: 1.1, exp: 1.0, sat: 1.18, warm: 0.2,
+    cloud: 0.6, shade: 0.4, sea: '#2a6a80', wind: 0.5, rainbow: 1, stars: 0,
+  },
+  golden: { // late sun over the strand
+    az: 292, el: 19, sun: '#ffd49a', sunI: 3.3, sky: '#6d9cc0', horizon: '#f0d9b4', fog: '#cfc4ac', fogSun: '#ffdf9e',
+    dens: 0.0027, mistH: 4, mist: 0.4, hemi: '#bccfe0', hemiG: '#8a8a4a', hemiI: 1.05, exp: 1.0, sat: 1.15, warm: 0.35,
+    cloud: 0.4, shade: 0.3, sea: '#2d6f86', wind: 0.45, stars: 0,
+  },
+  sunset: {
+    az: 298, el: 13, sun: '#ffbd7a', sunI: 3.7, sky: '#6d8fbd', horizon: '#fbd0a0', fog: '#d8b8a2', fogSun: '#ffca86',
+    dens: 0.0024, mistH: 5, mist: 0.5, hemi: '#b9c6e2', hemiG: '#8c8a50', hemiI: 1.35, exp: 1.08, sat: 1.14, warm: 0.35,
+    cloud: 0.45, shade: 0.2, sea: '#3b6580', wind: 0.35, stars: 0.05,
+  },
+  dusk: { // blue hour, warm windows
+    az: 303, el: 13, sun: '#f0a08c', sunI: 1.7, sky: '#3d5690', horizon: '#e8a99c', fog: '#8f96b4', fogSun: '#f2b096',
+    dens: 0.0028, mistH: 5, mist: 0.75, hemi: '#a3b4ea', hemiG: '#66754c', hemiI: 2.2, exp: 1.22, sat: 1.1, warm: 0.05,
+    cloud: 0.35, shade: 0.1, sea: '#38557a', wind: 0.25, stars: 0.6, night: 1,
+  },
+};

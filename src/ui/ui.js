@@ -1,0 +1,199 @@
+// Interface layer. Quiet by design: it fades when nothing needs saying.
+import { t, setLang, getLang } from './text.js';
+import { store, save } from './store.js';
+import { LEVELS } from '../levels/index.js';
+import { clamp } from '../core.js';
+
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const svg = (d, vb = '0 0 48 48') => `<svg viewBox="${vb}" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  sheep: svg('<path d="M12 27c-4-1-4-7 0-8 0-5 6-7 9-4 3-4 10-3 11 1 5-1 8 4 5 8 2 4-2 8-6 6-3 3-8 3-10 0-4 2-9 1-9-3z" fill="currentColor"/><path d="M17 31v7M22 32v6M29 32v6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M36 19c4-2 8 1 8 4s-3 4-6 3-5-5-2-7z" fill="currentColor" stroke="rgba(30,45,40,.55)" stroke-width="1.4"/>'),
+  bark: svg('<g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 37c-1-9 1-17 7-21l-1-8 7 5c5 0 8 2 11 6l-1 4-8 2 5 5-6 2c-3 0-5 2-5 5"/><path d="M38 21l5-3M39 28h6M37 34l4 3"/></g><circle cx="22.5" cy="19" r="1.7" fill="currentColor"/>'),
+  pause: svg('<path d="M18 14v20M30 14v20" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>'),
+};
+
+export class UI {
+  constructor(on) {
+    this.on = on; // callbacks from the game
+    setLang(store.lang);
+    this.root = document.getElementById('ui');
+    this.idle = 0;
+    this.#build();
+  }
+
+  #build() {
+    this.root.replaceChildren();
+    const L = t();
+    // --- while playing ---
+    const hud = (this.hud = el('div', 'hud'));
+    this.count = el('div', 'count', `${ICON.sheep}<span></span>`);
+    this.pauseBtn = el('button', 'pausebtn', ICON.pause);
+    this.pauseBtn.ariaLabel = L.pause;
+    this.barkBtn = el('button', 'barkbtn', ICON.bark);
+    this.barkBtn.ariaLabel = L.bark;
+    this.compass = el('button', 'compass', `${svg('<circle cx="50" cy="50" r="40" class="ring"/><g class="needle"></g><g class="wool"></g><path d="M50 43l3.4 11-3.4-2.6-3.4 2.6z" class="me"/>', '0 0 100 100')}`);
+    this.compass.ariaLabel = L.compass;
+    this.hintBox = el('div', 'hint');
+    this.stick = el('div', 'stick', '<i></i>');
+    hud.append(this.count, this.pauseBtn, this.barkBtn, this.compass, this.hintBox, this.stick);
+    this.toast = el('button', 'toast');
+    this.card = el('div', 'arrive');
+    // --- signpost (title) ---
+    this.title = el('div', 'title');
+    this.pauseMenu = el('div', 'sheet pausemenu');
+    this.album = el('div', 'sheet album');
+    this.done = el('div', 'done');
+    this.rotate = el('div', 'rotate', `<div>${svg('<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="17" y="7" width="15" height="27" rx="3" opacity=".35"/><rect x="8" y="25" width="29" height="15" rx="3"/><path d="M38 12c4 2 6 6 5 11m0 0l-3-3m3 3l3-3"/></g>')}<p>${L.rotate}</p></div>`);
+    this.veil = el('div', 'veil', `<p>${L.loading}</p>`);
+    this.root.append(hud, this.card, this.toast, this.title, this.done, this.pauseMenu, this.album, this.rotate, this.veil);
+    const tap = (b, f) => b.addEventListener('click', (e) => { e.stopPropagation(); f(); });
+    tap(this.pauseBtn, () => this.on.pause());
+    tap(this.compass, () => this.on.lookAtStray());
+    this.barkBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.on.bark(); });
+    this.barkBtn.addEventListener('click', (e) => { if (e.detail === 0) this.on.bark(); });
+    tap(this.toast, () => this.showAlbum());
+    this.#title();
+  }
+
+  // ---- title: an Irish fingerpost in the live landscape ----------------------------------
+
+  #title() {
+    const L = t(), box = this.title;
+    box.replaceChildren();
+    const name = el('h1', '', 'SheepDog');
+    const post = el('div', 'post');
+    post.append(el('div', 'pole'));
+    LEVELS.forEach((lv, i) => {
+      const [ga, tr] = L.places[lv.id], b = el('button', `finger f${i}${store.done[lv.id] ? ' been' : ''}`, `<span class="plate"><em lang="ga">${ga}</em><b>${tr}</b></span><i class="km">${lv.sheep.reduce((a, g) => a + g.n, 0)}${ICON.sheep}</i>`);
+      b.addEventListener('click', () => this.on.play(lv.id));
+      post.append(b);
+    });
+    const foot = el('div', 'foot');
+    const add = (label, f) => { const b = el('button', 'plain', label); b.addEventListener('click', f); foot.append(b); return b; };
+    add(L.album, () => this.showAlbum());
+    add(store.sound || store.music ? `${L.sound} ${L.on}` : `${L.sound} ${L.off}`, () => { const v = !(store.sound || store.music); store.sound = store.music = v; save(); this.on.settings(); this.#title(); });
+    add(getLang() === 'de' ? 'English' : 'Deutsch', () => { store.lang = getLang() === 'de' ? 'en' : 'de'; save(); setLang(store.lang); this.relabel(); });
+    box.append(name, post, foot);
+  }
+  relabel() { const state = this.state; this.#build(); this.show(state); this.veil.classList.remove('on'); }
+
+  show(state) {
+    this.state = state;
+    const c = this.root.classList;
+    c.remove('is-title', 'is-play', 'is-pause', 'is-done', 'is-album');
+    c.add(`is-${state}`);
+    if (state === 'title') this.#title();
+    if (state === 'pause') this.#pause();
+    this.wake();
+  }
+  setVeil(on) { this.veil.classList.toggle('on', on); }
+
+  arrive(level) {
+    const [ga, tr] = t().places[level.id];
+    this.card.innerHTML = `<em lang="ga">${ga}</em><b>${tr}</b><p>${t().goal[level.id]}</p>`;
+    this.card.classList.add('on');
+    clearTimeout(this.cardT);
+    this.cardT = setTimeout(() => this.card.classList.remove('on'), 5600);
+  }
+  dismissCard() { this.card.classList.remove('on'); }
+
+  #pause() {
+    const L = t(), m = this.pauseMenu;
+    m.replaceChildren();
+    const col = el('div', 'col');
+    const big = (label, f, cls = '') => { const b = el('button', `line ${cls}`, label); b.addEventListener('click', f); col.append(b); };
+    big(L.resume, () => this.on.resume(), 'first');
+    big(L.restart, () => this.on.restart());
+    big(L.album, () => this.showAlbum());
+    big(L.map, () => this.on.map());
+    const set = el('div', 'col set');
+    const sw = (label, val, f) => { const b = el('button', 'switch', `<span>${label}</span><span class="v">${val}</span>`); b.addEventListener('click', () => { f(); save(); this.on.settings(); this.#pause(); }); set.append(b); };
+    sw(L.sound, store.sound ? L.on : L.off, () => { store.sound = !store.sound; });
+    sw(L.music, store.music ? L.on : L.off, () => { store.music = !store.music; });
+    sw(L.control, store.control === 'finger' ? L.finger : L.stick, () => { store.control = store.control === 'finger' ? 'stick' : 'finger'; });
+    sw(L.quality, L.q[this.on.quality()], () => { store.quality = (this.on.quality() + 1) % 3; });
+    sw(L.language, getLang() === 'de' ? 'Deutsch' : 'English', () => { store.lang = getLang() === 'de' ? 'en' : 'de'; setLang(store.lang); setTimeout(() => this.relabel()); });
+    m.append(col, set);
+  }
+
+  showAlbum() {
+    const L = t(), a = this.album, back = this.state;
+    if (back === 'album') return;
+    a.replaceChildren();
+    this.on.halt(true);
+    const kinds = Object.keys(L.seen).filter((k) => store.photos[k]);
+    const b = el('button', 'plain back', L.close);
+    b.addEventListener('click', () => { this.show(back); if (back === 'play') this.on.halt(false); });
+    a.append(b);
+    if (!kinds.length) a.append(el('p', 'empty', L.albumEmpty));
+    else {
+      const g = el('div', 'prints');
+      kinds.forEach((k, i) => { const p = store.photos[k], f = el('figure', '', `<img alt="${L.seen[k]}" src="${p.src}"><figcaption>${L.seen[k]}<small lang="ga">${L.places[p.at]?.[0] || ''}</small></figcaption>`); f.style.setProperty('--r', `${((i * 37) % 5) - 2}deg`); g.append(f); });
+      a.append(g);
+    }
+    this.show('album');
+  }
+  photo(kind, src) {
+    this.toast.innerHTML = `<img alt="" src="${src}"><span>${t().seen[kind]}</span>`;
+    this.toast.classList.add('on');
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => this.toast.classList.remove('on'), 4200);
+  }
+
+  finish(level, total, next) {
+    const L = t(), d = this.done;
+    d.replaceChildren(el('h2', '', L.done), el('p', '', L.doneSub(total)));
+    const row = el('div', 'row'), b1 = el('button', 'pill', L.stay);
+    b1.addEventListener('click', () => this.on.stay());
+    row.append(b1);
+    const b2 = el('button', 'pill main', next ? `${L.next}<em lang="ga">${L.places[next][0]}</em>` : L.map);
+    b2.addEventListener('click', () => (next ? this.on.play(next) : this.on.map()));
+    row.append(b2);
+    d.append(row);
+    this.show('done');
+  }
+
+  hint(key) {
+    const text = key ? t().hint[key] : '';
+    if (this.hintKey === key) return;
+    this.hintKey = key;
+    if (text) this.hintBox.textContent = text;
+    this.hintBox.classList.toggle('on', Boolean(text));
+  }
+
+  stickAt(s) {
+    this.stick.classList.toggle('on', Boolean(s));
+    if (!s) return;
+    this.stick.style.left = `${s.x}px`; this.stick.style.top = `${s.y}px`;
+    this.stick.firstChild.style.transform = `translate(${s.dx * 2.8}em, ${s.dy * 2.8}em)`;
+  }
+
+  wake() { this.idle = 0; this.root.classList.remove('is-idle'); }
+
+  /** Called every frame while playing. bearings are screen-relative, 0 = up. */
+  frame(dt, { home, total, strays, goal, yaw }) {
+    this.idle += dt;
+    if (this.idle > 14) this.root.classList.add('is-idle');
+    const s = `${home} / ${total}`;
+    if (this.lastCount !== s) {
+      this.count.lastChild.textContent = s;
+      if (this.lastCount) { this.count.classList.remove('tick'); void this.count.offsetWidth; this.count.classList.add('tick'); }
+      this.lastCount = s;
+    }
+    this.cAcc = (this.cAcc || 0) + dt;
+    if (this.cAcc < 0.08) return;
+    this.cAcc = 0;
+    const wool = this.compass.querySelector('.wool'), needle = this.compass.querySelector('.needle');
+    const at = (b, r) => [50 + Math.sin(b) * r, 50 - Math.cos(b) * r];
+    while (wool.childNodes.length < strays.length) wool.append(document.createElementNS('http://www.w3.org/2000/svg', 'circle'));
+    while (wool.childNodes.length > strays.length) wool.lastChild.remove();
+    strays.forEach((q, i) => {
+      const c = wool.childNodes[i], [x, y] = at(q.b, clamp(12 + q.d * 0.42, 14, 40));
+      c.setAttribute('cx', x.toFixed(1)); c.setAttribute('cy', y.toFixed(1)); c.setAttribute('r', clamp(3 + Math.sqrt(q.n) * 1.1, 4, 8).toFixed(1));
+    });
+    const [gx, gy] = at(goal.b, clamp(12 + goal.d * 0.42, 14, 40));
+    needle.innerHTML = `<path d="M${gx - 5.5} ${gy + 4.5}v-8M${gx + 5.5} ${gy + 4.5}v-8M${gx - 5.5} ${gy - 1.6}h11M${gx - 5.5} ${gy + 2}h11"/>`;
+    this.compass.classList.toggle('needed', strays.some((q) => !q.seen));
+    void yaw;
+  }
+}
