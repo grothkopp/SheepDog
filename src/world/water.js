@@ -5,7 +5,7 @@ import { glsl } from '../gfx/geo.js';
 import { SIZE } from './land.js';
 
 const PARS = /* glsl */ `
-uniform sampler2D tHeight; uniform sampler2D tBrush; uniform vec3 uSea; uniform vec3 uSkyCol; uniform vec3 uHorizon;
+uniform sampler2D tHeight; uniform sampler2D tBrush; uniform sampler2D tDirt; uniform vec3 uSea; uniform vec3 uSkyCol; uniform vec3 uHorizon;
 #include <common>
 float bed(vec2 p){ return textureLod(tHeight, p/${SIZE.toFixed(1)} + 0.5, 0.0).r; }
 float inLand(vec2 p){ vec2 u = abs(p)/${SIZE.toFixed(1)}; return step(max(u.x,u.y), 0.497); }
@@ -19,7 +19,7 @@ export class Water {
   constructor(land, ground, sky) {
     this.group = new THREE.Group();
     this.uniforms = shared({
-      tHeight: ground.uniforms.tHeight, tBrush: ground.uniforms.tBrush,
+      tDirt: ground.uniforms.tDirt, tHeight: ground.uniforms.tHeight, tBrush: ground.uniforms.tBrush,
       uSea: { value: new THREE.Color() }, uSkyCol: sky.uniforms.uSkyCol, uHorizon: sky.uniforms.uHorizon,
     });
     if (land.level.coast) this.#sea();
@@ -126,7 +126,7 @@ export class Water {
         vec3 N = normalize(vec3((s1-0.5)*0.45, 1.0, (s2-0.5)*0.45));
         vec3 V = normalize(cameraPosition - vWPos);
         float fr = 0.04 + 0.96*pow(1.0 - max(dot(N,V),0.0), 5.0);
-        vec3 col = mix(${glsl('#6a9a8e')}, ${glsl('#2c6076')}, smoothstep(0.10, 0.80, depth));
+        vec3 col = mix(${glsl('#5f8a78')}, ${glsl('#1f4a56')}, smoothstep(0.10, 0.80, depth));
         col *= 0.60 + 0.80*s1;
         col = mix(col, skyMirror(reflect(-V,N)), clamp(fr*0.85 + 0.10, 0.0, 0.75));
         vec3 H = normalize(V + uSunDir);
@@ -135,6 +135,8 @@ export class Water {
         // white water: threads in the current, collars at the bank and around stones
         float foam = smoothstep(0.70, 0.90, s1*0.55 + s2*0.45)*0.6;
         foam = max(foam, smoothstep(0.30 + steep*0.5, 0.04, depth + (s2-0.5)*0.26)*0.85);
+        float ring = texture2D(tDirt, (p + vec2(s2 - 0.5, s1 - 0.5)*0.45)/${SIZE.toFixed(1)} + 0.5).b;
+        foam = max(foam, smoothstep(0.12, 0.62, ring)*(0.25 + 0.75*smoothstep(0.25, 0.7, s2*0.6 + s1*0.4)));
         foam = max(foam, steep*smoothstep(0.42, 0.62, s2*0.6+s1*0.4));
         col = mix(col, ${glsl('#eaf3f0')}*(0.5 + 0.42*uSunCol), foam);
         float alpha = max(mix(0.40, 0.94, smoothstep(0.0, 0.7, depth)), foam) * smoothstep(0.0, 0.08, depth);

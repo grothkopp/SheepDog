@@ -72,6 +72,7 @@ export class Birds {
 export const LOOKS = {
   gull: { body: '#f6f5f0', wing: '#c3cad0', tip: '#3b3f45', beak: '#e8b030', len: 0.5, span: 0.85, chord: 0.17 },
   crow: { body: '#17181c', wing: '#1d1f25', tip: '#101116', beak: '#22242a', len: 0.46, span: 0.6, chord: 0.24 },
+  swallow: { body: '#1a2440', wing: '#1f2b4a', tip: '#141a2c', beak: '#22242a', len: 0.34, span: 0.5, chord: 0.1 },
   wader: { body: '#ece7dc', wing: '#a39a8a', tip: '#5a534a', beak: '#26241f', leg: '#26241f', len: 0.34, span: 0.42, chord: 0.13 },
 };
 
@@ -94,6 +95,31 @@ export function updateSoar(a, dt, time) {
   if (a.t < -1.6) a.t = 3 + (a.R % 5);
   a.flap = lerp(a.flap, a.t < 0 ? 0.95 : 0.06, damp(3, dt));
   a.phase += dt * 8;
+}
+
+/** Swallows: they skim the grass around the flock for the flies the sheep stir up. */
+export class Swallows {
+  constructor(n, land, seed) {
+    const r = makeRng(seed);
+    this.land = land;
+    this.at = null;
+    this.agents = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, heading: 0, phase: r() * 9, flap: 0, bank: 0, fold: 0, size: r.range(0.95, 1.15), s: r() * 100, w: r.range(0.42, 0.6) * r.sign(), R: r.range(9, 17) }));
+  }
+  update(dt, flock, time) {
+    const m = flock.main, c = (this.at ||= { x: m.x, z: m.z });
+    c.x += (m.x - c.x) * damp(0.35, dt); c.z += (m.z - c.z) * damp(0.35, dt);
+    for (const a of this.agents) {
+      const t = time * a.w + a.s, x = c.x + Math.sin(t) * a.R + Math.sin(t * 2.3 + a.s) * 5, z = c.z + Math.sin(t * 2 + a.s) * a.R * 0.6 + Math.cos(t * 0.7) * 6;
+      const up = 0.5 + 0.5 * Math.sin(t * 1.3 + a.s * 2), y = Math.max(this.land.ground(x, z), this.land.water(x, z)) + 1.1 + up * up * 5;
+      if (Math.hypot(x - a.x, z - a.z) > 4) { a.x = x; a.z = z; a.y = y; }
+      const h = Math.atan2(z - a.z, x - a.x), turn = angleDelta(a.heading, h);
+      a.bank = lerp(a.bank, clamp((-turn / Math.max(dt, 0.001)) * 0.45, -1, 1), damp(5, dt));
+      a.flap = lerp(a.flap, y > a.y + 0.004 ? 1 : 0.08, damp(4, dt)); // beats to climb, glides down
+      a.heading = h; a.x = x; a.z = z;
+      a.y = lerp(a.y, y, damp(6, dt));
+      a.phase += dt * 21;
+    }
+  }
 }
 
 /** Ground birds: peck, walk, take off together when someone comes close. */

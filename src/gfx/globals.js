@@ -74,6 +74,9 @@ vec3 CustomToneMapping(vec3 c){
   // soft shoulder: keeps meadows saturated, rolls off only the bright mist
   vec3 x = max(c - 0.5, 0.0);
   c = min(c, 0.5) + x/(1.0 + x*1.35);
+  // deeper middle tones, as if painted on a dark ground
+  float m = dot(c, vec3(0.3,0.59,0.11));
+  c *= 1.0 + 0.30*smoothstep(0.10, 0.42, m)*(1.0 - smoothstep(0.42, 0.9, m)) - 0.17*(1.0 - smoothstep(0.02, 0.16, m));
   // lifted, slightly blue shadows, like wet air
   return c*0.985 + vec3(0.006,0.010,0.014)*(1.0-c);
 }

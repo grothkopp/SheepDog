@@ -20,7 +20,12 @@ const CARD_BEGIN = /* glsl */ `
   float up = max(transformed.y, 0.0);
   wp0.xz += sw*(0.05 + 0.035*up)*iscale;
   wp0.y += sin(uWindT*3.1 + ph)*0.035*uWind.z*iscale;
-  float roll = aCard.w*6.283 + (sw.x + sin(uWindT*2.6 + ph)*0.35*uWind.z)*0.22;
+  #ifdef UPRIGHT
+  float roll = (aCard.w - 0.5)*1.3 +
+  #else
+  float roll = aCard.w*6.283 +
+  #endif
+    (sw.x + sin(uWindT*2.6 + ph)*0.35*uWind.z)*0.22;
   vec2 cr = mat2(cos(roll), -sin(roll), sin(roll), cos(roll))*aCard.xy*aCard.z*iscale;
   vShade = fract(aCard.w*7.0);`;
 const CARD_PROJECT = /* glsl */ `
@@ -47,9 +52,11 @@ function materials() {
       fNormal: 'normal = normalize(vNormal);',
     });
     m.defines = { WRAP: '0.45' };
+    if (kind === 'gorse' || kind === 'heather') m.defines.UPRIGHT = '';
     const d = patch(new THREE.MeshDepthMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide }), `${key}-depth`, {
       vPars: CARD_VPARS, vBegin: CARD_BEGIN, vProject: CARD_PROJECT,
     });
+    if (m.defines.UPRIGHT === '') d.defines = { UPRIGHT: '' };
     return { m, d };
   };
   const leafy = 'diffuseColor.rgb *= 0.86 + 0.28*vShade;';

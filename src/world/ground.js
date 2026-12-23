@@ -10,7 +10,7 @@ import { SIZE, HALF, DIRT_N } from './land.js';
 const TRAIL_N = 512, TRAIL_SIZE = 300;
 
 const GROUND = /* glsl */ `
-uniform sampler2D tCover; uniform sampler2D tBrush; uniform sampler2D tTrail;
+uniform sampler2D tCover; uniform sampler2D tBrush; uniform sampler2D tDirt; uniform sampler2D tTrail;
 const float LAND = ${SIZE.toFixed(1)};
 vec4 coverAt(vec2 p){
   vec4 c = textureLod(tCover, p/LAND + 0.5, 0.0);
@@ -25,11 +25,13 @@ vec3 meadow(vec2 p, vec4 c){
   float n = textureLod(uNoise, p*0.0052, 0.0).r;
   float n2 = textureLod(uNoise, p*0.021 + 0.3, 0.0).g;
   float n3 = textureLod(uNoise, p*0.083, 0.0).b;
-  vec3 g = mix(${glsl('#3f7d17')}, ${glsl('#74ad1f')}, smoothstep(0.28, 0.72, n*0.5 + n2*0.5));
-  g = mix(g, ${glsl('#a2ba33')}, smoothstep(0.50, 0.80, n2*0.6 + n3*0.4)*0.55);
-  g = mix(g, ${glsl('#2b6a1c')}, smoothstep(0.52, 0.85, 1.0-n3*0.6-n*0.4)*0.75);
-  g = mix(g, ${glsl('#7a5d86')}*0.8, c.g*(0.35 + 0.5*n3));
-  g = mix(g, ${glsl('#6a6a3a')}, c.g*0.3);
+  vec3 g = mix(${glsl('#3b6a22')}, ${glsl('#6d942f')}, smoothstep(0.28, 0.72, n*0.5 + n2*0.5));
+  g = mix(g, ${glsl('#9caa42')}, smoothstep(0.52, 0.82, n2*0.6 + n3*0.4)*0.5);
+  g = mix(g, ${glsl('#2a5526')}, smoothstep(0.52, 0.85, 1.0-n3*0.6-n*0.4)*0.75);
+  // moorland: bronze and moss, with the heather bloom only in drifts
+  vec3 moor = mix(${glsl('#5d6a2c')}, ${glsl('#75572f')}, smoothstep(0.35, 0.65, n3));
+  moor = mix(moor, ${glsl('#8a4f86')}, smoothstep(0.52, 0.72, n2*0.55 + n3*0.45)*0.6);
+  g = mix(g, moor, c.g*0.72);
   return g;
 }
 `;
@@ -58,7 +60,7 @@ export class Ground {
     this.trailTex.minFilter = this.trailTex.magFilter = THREE.LinearFilter;
     this.trailTex.needsUpdate = true;
     this.trailRow = 0;
-    const dirt = new THREE.DataTexture(land.D, DIRT_N, DIRT_N, THREE.RedFormat);
+    const dirt = new THREE.DataTexture(land.near(), DIRT_N, DIRT_N, THREE.RGBAFormat);
     dirt.minFilter = dirt.magFilter = THREE.LinearFilter;
     dirt.needsUpdate = true;
     this.uniforms = {
@@ -96,7 +98,7 @@ export class Ground {
       vPars: 'varying vec3 vWN;',
       vNormal: 'vWN = normal;',
       fPars: /* glsl */ `
-        varying vec3 vWN; uniform float uDew; uniform sampler2D tHeight; uniform sampler2D tWater; uniform sampler2D tDirt;
+        varying vec3 vWN; uniform float uDew; uniform sampler2D tHeight; uniform sampler2D tWater;
         ${GROUND}`,
       fColor: /* glsl */ `
         vec2 p = vWPos.xz;
@@ -107,6 +109,7 @@ export class Ground {
         // worn earth
         vec3 earth = mix(${glsl('#6a5c36')}, ${glsl('#8f8350')}, b2+0.5) * (1.0 + b3*0.5);
         float dr = texture2D(tDirt, (p + vec2(b2, b3)*0.55)/LAND + 0.5).r;
+        float shade = texture2D(tDirt, (p + vec2(b3, b2)*0.35)/LAND + 0.5).g;
         float dirt = smoothstep(0.16, 0.75, dr + b2*0.34*dr + b3*0.4*dr);
         col = mix(col, earth, dirt*0.58);
         // sand and shingle, dark and shiny when wet
@@ -139,6 +142,7 @@ export class Ground {
         col = mix(col, ${glsl('#b9cfae')}, dew*0.30*(1.0-tr));
         col *= 1.0 - tr*(0.10 + 0.10*uDew);
         col *= 1.0 + gustAt(p)*0.10*(1.0-steep)*(1.0-dirt) - uWet*0.12;
+        col *= mix(vec3(1.0), vec3(0.42, 0.50, 0.46), shade); // things stand in the grass, not on it
         diffuseColor.rgb = col;`,
     });
     // one set of vertices, drawn in tiles so that whatever lies behind the camera costs nothing
@@ -211,6 +215,7 @@ export class Ground {
           vec3 gc = meadow(gP, cv);
           float g01 = gustAt(gP);
           vCol = gc*(0.95 + 0.28*aOff.w + 0.22*g01);
+          vCol *= 1.0 - 0.45*textureLod(tDirt, gP/LAND + 0.5, 0.0).g;
           vCol = mix(vCol, ${glsl('#c5dcb8')}, uDew*0.35*(1.0-tr)*aTip);
           vTip = aTip;`,
         fPars: 'varying vec3 vCol; varying float vTip;',

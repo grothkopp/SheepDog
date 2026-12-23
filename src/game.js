@@ -90,7 +90,8 @@ export class Game {
     w.scene.add(this.pip.group);
     for (const s of this.flock.sheep) s.tint = [...(s.dark ? FACE.dark : FACE.light), s.mark];
     this.herd = new Herd(sheepBody([0.082, 0.07, 0.06][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
-    w.scene.add(this.herd.mesh, this.ring);
+    this.herdFar = new Herd(sheepBody([0.12, 0.105, 0.095][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
+    w.scene.add(this.herd.mesh, this.herdFar.mesh, this.ring);
     this.life = new Life(w);
     w.scene.add(this.life.group);
     this.audio.setLevel(level, this.land);
@@ -291,7 +292,8 @@ export class Game {
     G.uHero.value.set(dog.x, dog.y + 0.6, dog.z);
     world.update(dt);
     this.pip.update(dt, land);
-    this.herd.update(rig.cam);
+    this.herd.update(rig.cam, 0, 44);
+    this.herdFar.update(rig.cam, 44);
     this.life.update(dt, dog, flock, this.finished);
     this.#drawRing(dt);
 
@@ -370,6 +372,8 @@ export class Game {
 
   #photo(kind, a) {
     this.herd.update(); // everybody back into the picture
+    this.herdFar.mesh.visible = false;
+    this.renderer.shadowMap.needsUpdate = true;
     const r = this.renderer, W = 480, H = 320, cam = (this.photoCam ||= new THREE.PerspectiveCamera(30, W / H, 0.2, 2300));
     const dist = { hare: 4.2, puffin: 3.2, crow: 4.5, wader: 2.6, heron: 6, seal: 6.5, fox: 6, donkey: 7.5, gull: 5, hooker: 46, starling: 95, pip: 4.4 }[kind] || 6;
     const h = this.land.height.bind(this.land), sun = G.uSunDir.value, best = new THREE.Vector3();
@@ -381,14 +385,17 @@ export class Game {
       cam.lookAt(best.x - sun.x * 60, best.y + 12, best.z - sun.z * 60);
     } else {
       cam.fov = 30;
-      let q = -1;
+      let q = -1, free = 0;
       for (let i = 0; i < 16; i++) { // walk around it and take the spot with sun in the back and a free view
         const an = (i / 16) * Math.PI * 2, x = a.x + Math.cos(an) * dist, z = a.z + Math.sin(an) * dist, low = kind === 'gull' ? 0.9 : dist * 0.2;
         const y = Math.max(a.y + low, h(x, z) + 0.7, 0.5);
-        const mid = h((x + a.x) / 2, (z + a.z) / 2) < (y + a.y) / 2 + 0.2 ? 1 : 0, face = a.heading != null ? Math.cos(an - a.heading - 0.95) : 0;
+        let mid = 1; // nothing in between?
+        for (let k = 1; k < 8 && mid; k++) if (h(lerp(x, a.x, k / 8), lerp(z, a.z, k / 8)) > lerp(y, a.y, k / 8) + 0.2) mid = 0;
+        const face = a.heading != null ? Math.cos(an - a.heading - 0.95) : 0;
         const v = mid * 3 + (Math.cos(an) * sun.x + Math.sin(an) * sun.z) * 0.8 + face * 0.9 - Math.abs(y - a.y) * (kind === 'gull' ? 1 : 0.08);
-        if (v > q) { q = v; best.set(x, y, z); }
+        if (v > q) { q = v; best.set(x, y, z); free = mid; }
       }
+      if (!free) { this.photoT[kind] = -6; return; } // no picture is better than one of a rock
       cam.position.copy(best);
       cam.lookAt(a.x, a.y + ({ heron: 0.75, donkey: 0.95, hooker: 5, pip: 0.6, hare: 0.28, puffin: 0.35, fox: 0.4, seal: 0.35 }[kind] ?? 0), a.z);
     }
@@ -442,6 +449,10 @@ export class Game {
   #render() {
     const F = this.rig.focus, sky = this.world.sky;
     sky.follow(G.uFocus.value.x, F.y, G.uFocus.value.z, clamp(this.rig.dist * 1.25, 30, 66));
+    // on phones the shadows are drawn anew every other frame
+    this.tick = (this.tick || 0) + 1;
+    this.renderer.shadowMap.autoUpdate = this.quality > 1 || this.debug;
+    if (this.tick % 2) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.world.scene, this.rig.cam);
   }
 

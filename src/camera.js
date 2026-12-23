@@ -40,13 +40,22 @@ export class Rig {
     this.focus.x += (x - this.focus.x) * f;
     this.focus.z += (z - this.focus.z) * f;
     this.focus.y += (land.ground(this.focus.x, this.focus.z) - this.focus.y) * (this.first ? 1 : damp(1.4, dt));
-    const want = (title ? 25 : done ? 27 : clamp(24 + spread * 0.48, 24, 42)) * this.zoom;
-    this.dist += (want - this.dist) * (this.first ? 1 : damp(0.9, dt));
+    const want = (title ? 25 : done ? 27 : clamp(24 + spread * 0.5, 24, 45)) * this.zoom;
+    // step back a little when dog or bunch come near the edge of the picture
+    let over = 0;
+    if (!this.first && !title && !done && !this.glance) {
+      const see = (px, pz, e) => { const v = this.project(px, land.ground(px, pz) + 0.4, pz); over = Math.max(over, Math.abs(v.x) / (0.84 * e), -v.y / (0.74 * e), v.y / (0.8 * e)); };
+      see(dog.x + dog.vx * 0.5, dog.z + dog.vz * 0.5, 1);
+      if (m.n && d < 40) see(m.x, m.z, lerp(1, 1.4, smooth(28, 40, d)));
+    }
+    this.fit = lerp(this.fit || 1, clamp((this.fit || 1) * (over > 1 ? Math.min(over, 1.5) : over > 0.86 ? 1 : 0.8), 1, 1.45), damp(over > 1 ? 2.2 : 0.35, dt));
+    this.dist += (want * this.fit - this.dist) * (this.first ? 1 : damp(over > 1 ? 2 : 0.9, dt));
     this.drift = lerp(this.drift, title ? 1 : done ? 0.8 : calm, damp(0.5, dt));
     this.t = (this.t || 0) + dt;
+    if (this.first) { this.drift = title ? 1 : 0; this.pitch = title ? 0.27 : 0.5; this.fit = 1; }
     this.yaw += (this.yawWish - this.yaw) * damp(6, dt);
     const yaw = this.yaw + Math.sin(this.t * 0.07) * 0.24 * this.drift;
-    const base = 0.405 + (this.zoom - 1) * 0.16;
+    const base = 0.50 + (this.zoom - 1) * 0.16;
     this.pitch = lerp(this.pitch, lerp(base, title ? 0.27 : 0.33, this.drift), damp(0.7, dt));
     this.first = false;
 
@@ -57,7 +66,7 @@ export class Rig {
     this.lift = lerp(this.lift || 0, Math.max(0, g - cam.position.y), damp(2.5, dt));
     cam.position.y += this.lift;
     this.end = lerp(this.end || 0, done ? 1 : 0, damp(0.5, dt));
-    const ahead = D * lerp(lerp(0.40, 0.55, this.drift), 0.03, this.end);
+    const ahead = D * lerp(lerp(0.25, 0.55, this.drift), 0.03, this.end);
     this.v.set(F.x - Math.sin(yaw) * ahead, F.y + lerp(lerp(0.8, 2.6, this.drift), 1.2, this.end), F.z - Math.cos(yaw) * ahead);
     cam.lookAt(this.v);
     this.shift = lerp(this.shift, title ? 1 : 0, damp(1.5, dt));

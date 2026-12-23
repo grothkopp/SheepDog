@@ -22,7 +22,7 @@ const cliff = (d, land, x, z) => {
 const box = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 
 const meadow = {
-  id: 'meadow', seed: 11, yaw: 0, moods: ['mist', 'morning'], flock: 14, tutorial: true,
+  id: 'meadow', seed: 11, yaw: 0, moods: ['mist', 'morning'], flock: 22, tutorial: true,
   ground(x, z) {
     const r = Math.hypot(x, z * 0.9);
     let h = 11 + (fbm(x * 0.013 + 4, z * 0.013, 3) - 0.5) * 8 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 1.3;
@@ -60,23 +60,25 @@ const meadow = {
     { x: -52, z: 2, r: 2.4, sy: 1.1 }, { x: -55, z: 7, r: 1.4 }, { x: -48, z: 6, r: 1 },
     { x: -9, z: -22, rx: 9, n: 10 }, { x: -50, z: 5, rx: 12, n: 12 }, { x: 10, z: 0, rx: 100, n: 26, size: [0.2, 0.7] },
     { x: 40, z: -110, rx: 20, n: 8, size: [0.5, 1.5] },
+    { x: 27, z: 22, r: 1.9, sy: 0.9 }, { x: 29.6, z: 20.4, r: 1.2 }, { x: -24, z: 34, r: 1.6 }, { x: 62, z: -22, r: 2.6, sy: 1 },
   ],
   shrubs: [
     { kind: 'gorse', x: 78, z: -30, rx: 22, rz: 40, n: 20 }, { kind: 'gorse', x: -30, z: -115, rx: 18, n: 9 },
     { kind: 'heather', x: -52, z: 6, rx: 13, n: 14 }, { kind: 'heather', x: -8, z: -22, rx: 9, n: 8 },
     { kind: 'heather', x: 88, z: 0, rx: 22, rz: 50, n: 24 },
+    { kind: 'heather', x: 27, z: 21, rx: 5, n: 7 }, { kind: 'gorse', x: 64, z: -23, rx: 7, n: 5 }, { kind: 'gorse', x: -26, z: 35, rx: 4, n: 3 },
     { kind: 'fern', x: -40, z: 40, rx: 12, rz: 50, n: 40 }, { kind: 'fern', x: 70, z: 60, rx: 14, rz: 30, n: 20 },
   ],
   keep: [[-2, 50, 18], [2, 66, 8]],
   bounds: box(-66, 92, -118, 104),
-  sheep: [{ x: -4, z: 47, n: 14, r: 11 }],
+  sheep: [{ x: -4, z: 47, n: 22, r: 13 }],
   dog: [5, 70],
   hares: [[-10, -70], [24, 10], [-22, 60], [70, 20]],
-  life: { gulls: 0, crows: 7, larks: 2, butterflies: 14 },
+  life: { gulls: 0, crows: 7, larks: 2, swallows: 5, seeds: 46, butterflies: 14 },
 };
 
 const cliffs = {
-  id: 'cliffs', seed: 23, yaw: 0, moods: ['sea', 'sea'], flock: 24,
+  id: 'cliffs', seed: 23, yaw: 0, moods: ['sea', 'sea'], flock: 36,
   coast: coastline([[-70, 400], [-58, 180], [-62, 110], [-70, 60], [-60, 22], [-45, 0], [-48, -20], [-72, -34], [-112, -40], [-138, -62], [-124, -96], [-78, -112], [-20, -116], [20, -122], [60, -138], [90, -190], [110, -300], [90, -480]], 1),
   ground(x, z) {
     let h = 21 + (fbm(x * 0.012 + 8, z * 0.012, 3) - 0.5) * 9 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 1.2;
@@ -113,25 +115,27 @@ const cliffs = {
     { x: -14, z: 3, rx: 9, n: 14, size: [0.2, 0.7] }, { x: 34, z: -4, r: 1.7 }, { x: 32, z: -2, r: 1.1 }, { x: 36, z: -1, r: 0.9 },
     { x: -34, z: 96, r: 2.6, sy: 1.1 }, { x: -30, z: 99, r: 1.6 }, { x: 70, z: 0, rx: 40, rz: 110, n: 50, size: [0.4, 1.8] },
     { x: 0, z: 0, rx: 60, rz: 90, n: 18, size: [0.2, 0.6] },
+    { x: 24, z: 28, r: 2.1, sy: 0.9 }, { x: 26.8, z: 26.6, r: 1.3 }, { x: -26, z: 22, r: 1.8 }, { x: 14, z: 56, r: 1.5 }, { x: 50, z: 26, r: 2.4, sy: 1.1 },
   ],
   shrubs: [
     { kind: 'gorse', x: 32, z: -4, rx: 6, n: 7 }, { kind: 'gorse', x: -36, z: 90, rx: 10, rz: 26, n: 16 },
     { kind: 'gorse', x: 60, z: 70, rx: 18, n: 10 }, { kind: 'heather', x: 72, z: 0, rx: 24, rz: 90, n: 85, scale: 1.1 },
-    { kind: 'gorse', x: 62, z: -60, rx: 14, rz: 30, n: 10 }, { kind: 'heather', x: 44, z: 72, rx: 14, n: 16 }, { kind: 'fern', x: 30, z: 60, rx: 24, n: 14 },
+    { kind: 'gorse', x: 62, z: -60, rx: 14, rz: 30, n: 10 }, { kind: 'heather', x: 44, z: 72, rx: 14, n: 16 },
+    { kind: 'heather', x: 25, z: 28, rx: 5, n: 7 }, { kind: 'heather', x: -26, z: 23, rx: 5, n: 6 }, { kind: 'gorse', x: 51, z: 27, rx: 6, n: 5 }, { kind: 'heather', x: 14, z: 57, rx: 4, n: 5 },  { kind: 'fern', x: 30, z: 60, rx: 24, n: 14 },
   ],
   keep: [[-2, -18, 10], [-14, 3, 4]],
   bounds: box(-80, 88, -122, 112),
   sheep: [
-    { x: -10, z: 14, n: 6, r: 5 }, { x: 22, z: 2, n: 5, r: 7 }, { x: 44, z: -14, n: 3, r: 4 }, { x: -30, z: 48, n: 4, r: 6 },
-    { x: 6, z: 36, n: 4, r: 6 }, { x: 58, z: 60, n: 1, r: 1 }, { x: -22, z: -6, n: 1, r: 1 },
+    { x: -10, z: 14, n: 9, r: 7 }, { x: 22, z: 2, n: 8, r: 8 }, { x: 44, z: -14, n: 4, r: 5 }, { x: -30, z: 48, n: 6, r: 7 },
+    { x: 6, z: 36, n: 7, r: 7 }, { x: 58, z: 60, n: 1, r: 1 }, { x: -22, z: -6, n: 1, r: 1 },
   ],
   dog: [62, 66],
   hares: [[50, -40], [-20, 40], [70, 80]],
-  life: { gulls: 16, crows: 0, larks: 1, puffins: 9, butterflies: 8, boat: [-150, -190] },
+  life: { gulls: 16, crows: 0, larks: 1, puffins: 9, seeds: 24, butterflies: 8, boat: [-150, -190] },
 };
 
 const bridge = {
-  id: 'bridge', seed: 37, yaw: 0, moods: ['shower', 'after'], flock: 30,
+  id: 'bridge', seed: 37, yaw: 0, moods: ['shower', 'after'], flock: 44,
   ground(x, z) {
     const valley = Math.abs(z - 8 - 10 * Math.sin(x * 0.03));
     let h = 7.5 + smooth(4, 70, valley) * 6 + (fbm(x * 0.014 + 1, z * 0.014 + 6, 3) - 0.5) * 7 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 1.1;
@@ -166,22 +170,24 @@ const bridge = {
     { type: ['spruce'], x: -104, z: -60, rx: 26, rz: 44, n: 52, gap: 0.8 }, { type: ['birch', 'ash'], x: 74, z: -70, rx: 18, rz: 10, n: 12 },
   ],
   stones: [{ x: 34, z: -66, n: 7, r: 7 }],
-  rocks: [{ x: 0, z: 30, rx: 90, rz: 80, n: 40, size: [0.2, 0.9] }, { x: -44, z: -40, r: 2, sy: 1 }, { x: 70, z: 50, r: 2.4 }],
+  rocks: [{ x: 0, z: 30, rx: 90, rz: 80, n: 40, size: [0.2, 0.9] }, { x: -44, z: -40, r: 2, sy: 1 }, { x: 70, z: 50, r: 2.4 },
+    { x: -20, z: 40, r: 1.7 }, { x: -22.6, z: 41.4, r: 1.2 }, { x: 14, z: 36, r: 1.4 }, { x: 8, z: -34, r: 2, sy: 0.9 }, { x: 52, z: -40, r: 2.2 }],
   shrubs: [
     { kind: 'gorse', x: 40, z: 42, rx: 26, rz: 8, n: 14 }, { kind: 'gorse', x: -70, z: 26, rx: 20, rz: 8, n: 10 }, { kind: 'heather', x: -76, z: -40, rx: 22, rz: 40, n: 36 },
     { kind: 'fern', x: -86, z: 50, rx: 26, rz: 26, n: 40 }, { kind: 'fern', x: 80, z: 60, rx: 24, rz: 26, n: 34 }, { kind: 'reed', x: 86, z: -82, rx: 34, rz: 26, n: 40 },
     { kind: 'heather', x: 40, z: -110, rx: 30, rz: 12, n: 20 },
+    { kind: 'heather', x: -21, z: 41, rx: 5, n: 7 }, { kind: 'gorse', x: 9, z: -35, rx: 5, n: 4 }, { kind: 'heather', x: 52, z: -41, rx: 6, n: 7 }, { kind: 'heather', x: 14, z: 37, rx: 4, n: 4 },
   ],
   keep: [[0, 62, 14], [34, -66, 8], [0, 15, 13], [-28, -58, 8]],
   bounds: box(-92, 96, -112, 108),
-  sheep: [{ x: -4, z: 64, n: 13, r: 9 }, { x: 34, z: 56, n: 7, r: 6 }, { x: -44, z: 50, n: 6, r: 5 }, { x: 30, z: -24, n: 4, r: 4 }],
+  sheep: [{ x: -4, z: 64, n: 20, r: 12 }, { x: 34, z: 56, n: 10, r: 8 }, { x: -44, z: 50, n: 9, r: 7 }, { x: 30, z: -24, n: 5, r: 5 }],
   dog: [12, 82],
   hares: [[30, -50], [-40, -30], [50, 66]],
-  life: { gulls: 0, crows: 6, larks: 1, heron: [-14, 8], donkey: [22, -88], butterflies: 6, farmer: [-19, -61] },
+  life: { gulls: 0, crows: 6, larks: 1, swallows: 6, seeds: 30, heron: [-14, 8], donkey: [22, -88], butterflies: 6, farmer: [-19, -61] },
 };
 
 const strand = {
-  id: 'strand', seed: 53, yaw: 0, moods: ['golden', 'sunset'], flock: 34,
+  id: 'strand', seed: 53, yaw: 0, moods: ['golden', 'sunset'], flock: 55,
   coast: coastline([[-420, 60], [-200, 34], [-120, 18], [-70, 26], [-30, 14], [10, 16], [50, 26], [90, 14], [150, 30], [260, 20], [420, 40]], 1),
   ground(x, z) {
     const d = this.coast(x, z);
@@ -216,21 +222,23 @@ const strand = {
   rocks: [
     { x: 70, z: 0, rx: 34, rz: 18, n: 30, size: [0.4, 1.6] }, { x: -80, z: 6, rx: 26, rz: 16, n: 24, size: [0.4, 1.6] }, { x: -10, z: -96, rx: 40, rz: 30, n: 26, size: [0.3, 1.2] },
     { x: 6, z: 70, rx: 90, rz: 26, n: 14, size: [0.2, 0.7] },
+    { x: -24, z: 44, r: 1.8 }, { x: 22, z: 60, r: 1.6 }, { x: 60, z: 40, r: 2.3, sy: 1 },
   ],
   shrubs: [
     { kind: 'marram', x: 0, z: 36, rx: 100, rz: 14, n: 150 }, { kind: 'marram', x: -6, z: -90, rx: 40, rz: 32, n: 60 },
     { kind: 'gorse', x: 70, z: 70, rx: 24, rz: 16, n: 14 }, { kind: 'gorse', x: -64, z: 70, rx: 20, rz: 12, n: 12 }, { kind: 'heather', x: 14, z: -102, rx: 10, n: 12 },
+    { kind: 'heather', x: 22, z: 61, rx: 5, n: 6 }, { kind: 'heather', x: 60, z: 41, rx: 6, n: 8 }, { kind: 'heather', x: -24, z: 45, rx: 4, n: 5 },
   ],
   keep: [[4, 60, 14], [-3, 20, 12], [-4, -48, 9], [-6, -84, 8]],
   bounds: box(-104, 100, -132, 104),
-  sheep: [{ x: 0, z: 62, n: 12, r: 9 }, { x: -46, z: 52, n: 8, r: 7 }, { x: 40, z: 46, n: 7, r: 6 }, { x: -24, z: 22, n: 4, r: 5 }, { x: 68, z: 60, n: 3, r: 3 }],
+  sheep: [{ x: 0, z: 62, n: 20, r: 12 }, { x: -46, z: 52, n: 14, r: 9 }, { x: 40, z: 46, n: 12, r: 8 }, { x: -24, z: 22, n: 6, r: 6 }, { x: 68, z: 60, n: 3, r: 3 }],
   dog: [16, 84],
   hares: [[-60, 60], [70, 78]],
   life: { gulls: 12, crows: 0, larks: 1, seals: [[64, -18], [67, -14], [-62, -20], [60, -22]], waders: 14, boat: [70, -130], butterflies: 0 },
 };
 
 const home = {
-  id: 'home', seed: 71, yaw: 0, moods: ['sunset', 'dusk'], flock: 44,
+  id: 'home', seed: 71, yaw: 0, moods: ['sunset', 'dusk'], flock: 80,
   coast: coastline([[-76, 420], [-84, 160], [-88, 90], [-80, 44], [-68, 14], [-74, -14], [-108, -28], [-142, -44], [-150, -78], [-116, -108], [-66, -124], [-30, -142], [30, -150], [80, -176], [130, -260], [150, -420]], 1),
   ground(x, z) {
     let h = 17 + (fbm(x * 0.011 + 21, z * 0.011, 3) - 0.5) * 7 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 0.9;
@@ -268,17 +276,19 @@ const home = {
     { type: 'ash', x: -36, z: -64, scale: 1.05 }, { type: 'thorn', x: 30, z: -58 }, { type: 'oak', x: 28, z: 52, scale: 1 }, { type: 'thorn', x: -30, z: 60 }, { type: 'thorn', x: 26, z: -14 },
     { type: ['ash', 'thorn', 'birch'], x: 92, z: 74, rx: 20, rz: 40, n: 26 }, { type: ['ash', 'spruce'], x: 104, z: -30, rx: 16, rz: 44, n: 30 },
   ],
-  rocks: [{ x: 90, z: -50, rx: 24, rz: 60, n: 36, size: [0.4, 1.8] }, { x: -10, z: 10, rx: 70, rz: 90, n: 22, size: [0.2, 0.6] }],
+  rocks: [{ x: 90, z: -50, rx: 24, rz: 60, n: 36, size: [0.4, 1.8] }, { x: -10, z: 10, rx: 70, rz: 90, n: 22, size: [0.2, 0.6] },
+    { x: 44, z: 20, r: 2, sy: 0.95 }, { x: 46.6, z: 21.5, r: 1.3 }, { x: -44, z: 24, r: 1.8 }, { x: 24, z: -46, r: 2.2, sy: 1.1 }],
   shrubs: [
     { kind: 'gorse', x: -72, z: 20, rx: 9, rz: 60, n: 26 }, { kind: 'heather', x: -70, z: 0, rx: 10, rz: 70, n: 34 }, { kind: 'heather', x: 84, z: -20, rx: 18, rz: 70, n: 60, scale: 1.1 },
-    { kind: 'gorse', x: 74, z: 60, rx: 14, rz: 30, n: 14 }, { kind: 'gorse', x: 34, z: -100, rx: 12, n: 8 }, { kind: 'fern', x: 66, z: 40, rx: 14, rz: 50, n: 24 },
+    { kind: 'gorse', x: 74, z: 60, rx: 14, rz: 30, n: 14 }, { kind: 'gorse', x: 34, z: -100, rx: 12, n: 8 },
+    { kind: 'heather', x: 45, z: 21, rx: 6, n: 9 }, { kind: 'heather', x: -44, z: 25, rx: 5, n: 7 }, { kind: 'heather', x: 24, z: -47, rx: 6, n: 8 }, { kind: 'fern', x: 66, z: 40, rx: 14, rz: 50, n: 24 },
   ],
   keep: [[2, 20, 9], [-20, -62, 9], [-66, 74, 8], [-1, 63, 9], [12, 65, 9], [-10, -6, 9], [7, -8, 9]],
   bounds: box(-96, 96, -136, 108),
-  sheep: [{ x: -28, z: 66, n: 13, r: 10 }, { x: 28, z: 66, n: 10, r: 9 }, { x: -34, z: -4, n: 9, r: 8 }, { x: 32, z: -14, n: 10, r: 9 }, { x: 70, z: 44, n: 2, r: 2 }],
+  sheep: [{ x: -28, z: 66, n: 24, r: 13 }, { x: 28, z: 66, n: 18, r: 11 }, { x: -34, z: -4, n: 18, r: 11 }, { x: 32, z: -14, n: 18, r: 11 }, { x: 70, z: 44, n: 2, r: 2 }],
   dog: [6, 104],
   hares: [[30, -110], [-20, 104]],
-  life: { gulls: 5, crows: 0, starlings: 420, boat: [-190, -60], butterflies: 0, farmer: [-12, -70], fox: [40, -96], donkey: [-34, 44] },
+  life: { gulls: 5, crows: 0, starlings: 420, swallows: 4, seeds: 36, boat: [-190, -60], butterflies: 0, farmer: [-12, -70], fox: [40, -96], donkey: [-34, 44] },
 };
 
 export const LEVELS = [meadow, cliffs, bridge, strand, home];

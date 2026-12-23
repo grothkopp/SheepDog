@@ -65,6 +65,15 @@ export class Dog {
       const l = Math.hypot(dx, dz);
       if (l > 0.01) { dx /= Math.max(l, 0.35); dz /= Math.max(l, 0.35); }
     } else this.side = 0;
+    // caught in a corner although it wants to go on: walk round the outside, first one way, then the other
+    if (want < 1 || !this.at || Math.hypot(this.x - this.at.x, this.z - this.at.z) > 0.8) { this.at = { x: this.x, z: this.z }; this.held0 = 0; } else this.held0 += dt;
+    if (this.held0 > 0.8 && o.d < 2.4) { this.held0 = 0; this.skirt = 1.5; this.way = -(this.way || 1); }
+    if (this.skirt > 0 && want) {
+      this.skirt -= dt;
+      const out = o.d < 1.2 ? 0.7 : 0.1, l = Math.hypot(1, out);
+      dx = (o.gx * out - o.gz * this.way) / l; dz = (o.gz * out + o.gx * this.way) / l;
+      want = Math.min(want, DOG.trot);
+    } else this.skirt = 0;
 
     // water slows, but never stops, a collie
     const depth = land.water(this.x, this.z) - land.ground(this.x, this.z);
