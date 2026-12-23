@@ -117,7 +117,7 @@ export class Audio {
   baa(s, loud = 1, len) {
     if (!this.ready) return;
     const c = this.ctx, t = c.currentTime + rnd() * 0.05, lamb = s.lamb, f0 = lamb ? 480 + s.tone * 150 : 175 + s.tone * 105, d = len || (lamb ? 0.42 : 0.62) + rnd() * 0.42;
-    const out = this.#at(s.x, s.z, 0.17 * loud * (lamb ? 0.7 : 1));
+    const out = this.#at(s.x, s.z, 0.24 * loud * (lamb ? 0.7 : 1), { ref: 30 });
     const o = c.createOscillator(), o2 = c.createOscillator(), vib = c.createOscillator(), vg = c.createGain(), trem = c.createGain(), tg = c.createGain(), env = c.createGain();
     o.type = 'sawtooth'; o2.type = 'square';
     for (const q of [o, o2]) { q.frequency.setValueAtTime(f0 * 0.86, t); q.frequency.linearRampToValueAtTime(f0 * 1.06, t + d * 0.18); q.frequency.linearRampToValueAtTime(f0 * 0.88, t + d); }
@@ -240,7 +240,7 @@ export class Audio {
     const key = Math.round(n / 3) * 3;
     if (!this.strings.has(key)) {
       const c = this.ctx, sr = c.sampleRate, f = mtof(key), len = Math.floor(sr * (key < 55 ? 4.2 : 3)), b = c.createBuffer(1, len, sr), d = b.getChannelData(0);
-      const N = sr / f, L = Math.floor(N - 0.5), fr = N - 0.5 - L, line = new Float32Array(L + 2);
+      const N = sr / f, L = Math.ceil(N - 0.48), fr = L - (N - 0.48), /* loop delay is L - fr + 0.48 samples */ line = new Float32Array(L + 2);
       let lp = 0;
       for (let i = 0; i < L; i++) { lp += ((rnd() * 2 - 1) - lp) * 0.42; line[i] = lp; }
       const pick = Math.floor(L * 0.28), ex = line.slice();
@@ -363,7 +363,7 @@ export class Audio {
     if (this.tick > 0.1) {
       this.tick = 0;
       const w = mood.wind;
-      set(this.wind.g.gain, 0.10 + w * 0.16 + gust * 0.26 * w); set(this.wind.f.frequency, 190 + gust * 260 + w * 90, 0.5);
+      set(this.wind.g.gain, 0.055 + w * 0.10 + gust * 0.20 * w); set(this.wind.f.frequency, 190 + gust * 260 + w * 90, 0.5);
       set(this.whistle.g.gain, gust * gust * w * 0.05); set(this.whistle.f.frequency, 480 + gust * 420, 0.7);
       set(this.rustle.g.gain, 0.010 + gust * 0.055 * (0.4 + w));
       // the sea breathes in long swells

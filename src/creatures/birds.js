@@ -5,7 +5,7 @@ import { patch, shared, FOG_VERTEX_PARS, FOG_FRAGMENT_PARS } from '../gfx/global
 import { Builder, rgb } from '../gfx/geo.js';
 import { makeRng, TAU, lerp, damp, angleDelta, clamp } from '../core.js';
 
-function birdGeometry({ body, wing, tip, beak, len = 0.42, span = 0.62, chord = 0.17 }) {
+function birdGeometry({ body, wing, tip, beak, len = 0.42, span = 0.62, chord = 0.17, leg = '#3a3530' }) {
   const b = new Builder({ aWing: 1 }), B = rgb(body), W = rgb(wing), T = rgb(tip);
   b.tube([[-len * 0.62, 0.0, 0, 0.012], [-len * 0.3, 0, 0, 0.045], [len * 0.1, 0, 0, 0.07], [len * 0.42, 0.02, 0, 0.05], [len * 0.55, 0.03, 0, 0.04], [len * 0.64, 0.03, 0, 0.012]], 7, B);
   b.tube([[len * 0.62, 0.03, 0, 0.013], [len * 0.82, 0.015, 0, 0.004]], 4, rgb(beak));
@@ -15,15 +15,27 @@ function birdGeometry({ body, wing, tip, beak, len = 0.42, span = 0.62, chord = 
     const a = pt(len * 0.28, 0.04, 0.05, W), c = pt(-chord * 0.6, 0.04, 0.05, W), d = pt(len * 0.32, span * 0.45, 0.5, W), e = pt(-chord * 0.55, span * 0.45, 0.5, W), f = pt(-chord * 0.35, span, 1, T), g = pt(len * 0.05, span * 0.9, 0.92, T);
     b.quad(a, c, e, d); b.quad(d, e, f, g);
   }
+  // legs, only out while standing (aWing 3 marks them)
+  for (const s of [-1, 1]) {
+    const c = rgb(leg), v = (x, y, z) => b.vert([x, y, z], [0, 0.4, s], c, { aWing: [3] });
+    b.quad(v(-0.008, 0, s * 0.032), v(0.008, 0, s * 0.032), v(0.008, -len * 0.48, s * 0.036), v(-0.008, -len * 0.48, s * 0.036));
+    b.quad(v(-0.015, -len * 0.48, s * 0.02), v(0.05, -len * 0.48, s * 0.02), v(0.05, -len * 0.48, s * 0.055), v(-0.015, -len * 0.48, s * 0.055));
+  }
   return b.build();
 }
 
 const RIG = /* glsl */ `attribute float aWing; attribute vec4 iPos; attribute vec4 iAct; attribute float iSize;`;
 const BEGIN = /* glsl */ `
-  { vec3 p = position; float w = abs(aWing), sd = sign(aWing); float fold = iAct.w;
+  { vec3 p = position; float leg = step(2.0, aWing), w = abs(aWing)*(1.0 - leg), sd = sign(aWing); float fold = iAct.w;
     float a = sin(iAct.x - w*0.9)*iAct.y;
     p.y += w*w*0.10 + a*w*0.42;
-    p.z = mix(p.z*(1.0 - abs(a)*0.12*w), sd*0.05*step(0.01, w), fold); p.x = mix(p.x, p.x - w*0.22, fold); p.y = mix(p.y, 0.05, fold*step(0.01, w));
+    p.z = mix(p.z*(1.0 - abs(a)*0.12*w), sd*(0.075 - 0.03*w)*step(0.01, w), fold); p.x = mix(p.x, p.x - w*0.22, fold); p.y = mix(p.y, 0.045 - w*0.03, fold*step(0.01, w));
+    if (leg > 0.5) p *= fold; else {
+      p.yz *= 1.0 + 0.35*fold*(1.0 - step(0.01, w));
+      float tilt = fold*(0.55 - 1.15*smoothstep(0.55, 0.95, sin(uTime*1.4 + iPos.w*0.7 + iSize*40.0))), ct = cos(tilt), st = sin(tilt);
+      p.xy = mat2(ct, st, -st, ct)*p.xy;
+    }
+    p.y += fold*0.11;
     float cb = cos(iAct.z), sb = sin(iAct.z); p.yz = mat2(cb, sb, -sb, cb)*p.yz;
     p *= iSize; float ca = cos(iPos.w), sa = sin(iPos.w); p.xz = mat2(ca, sa, -sa, ca)*p.xz;
     transformed = p + iPos.xyz; }`;
@@ -60,7 +72,7 @@ export class Birds {
 export const LOOKS = {
   gull: { body: '#f6f5f0', wing: '#c3cad0', tip: '#3b3f45', beak: '#e8b030', len: 0.5, span: 0.85, chord: 0.17 },
   crow: { body: '#17181c', wing: '#1d1f25', tip: '#101116', beak: '#22242a', len: 0.46, span: 0.6, chord: 0.24 },
-  wader: { body: '#ece7dc', wing: '#a39a8a', tip: '#5a534a', beak: '#26241f', len: 0.34, span: 0.42, chord: 0.13 },
+  wader: { body: '#ece7dc', wing: '#a39a8a', tip: '#5a534a', beak: '#26241f', leg: '#26241f', len: 0.34, span: 0.42, chord: 0.13 },
 };
 
 /** Gulls ride the updraught along the cliffs. */
@@ -99,8 +111,12 @@ export class Peckers {
     this.took = false;
   }
   #place(a) {
-    const [x, z] = this.spots[this.spot], q = Math.sqrt(this.r()) * this.spread, w = this.r() * TAU;
-    a.tx = x + Math.cos(w) * q * (this.shore ? 2 : 1); a.tz = z + Math.sin(w) * q * (this.shore ? 0.5 : 1);
+    const [x, z] = this.spots[this.spot];
+    a.tx = x; a.tz = z;
+    for (let k = 0; k < 12; k++) { // land on something dry
+      const q = Math.sqrt(this.r()) * this.spread, w = this.r() * TAU, u = x + Math.cos(w) * q * (this.shore ? 2 : 1), v = z + Math.sin(w) * q * (this.shore ? 0.5 : 1);
+      if (this.land.height(u, v) > this.land.water(u, v) + 0.03) { a.tx = u; a.tz = v; break; }
+    }
   }
   update(dt, dog, flock) {
     const [sx, sz] = this.spots[this.spot], r = this.r;

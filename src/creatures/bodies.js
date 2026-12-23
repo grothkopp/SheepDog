@@ -5,12 +5,12 @@ import { rgb } from '../gfx/geo.js';
 import { noise2 } from '../core.js';
 
 const cache = {};
-const once = (k, fn) => () => (cache[k] ||= fn());
+const once = (k, fn) => (...a) => (cache[k + a] ||= fn(...a));
 const legs = (list) => list.flatMap(([part, pts, col, k = 0.03]) => pts.slice(1).map((p, i) => ({
   a: pts[i].slice(0, 3), b: p.slice(0, 3), ra: pts[i][3], rb: p[3], bone: part, col, k, fluff: 0,
 })));
 
-export const sheepBody = once('sheep', () => {
+export const sheepBody = once('sheep', (cell = 0.06) => {
   const wool = '#eee6d3', face = '#ffffff'; // face and legs are tinted per animal
   const L = (part, x, z) => [part, [[x, 0.44, z, 0.075], [x - 0.01, 0.24, z, 0.047], [x + 0.01, 0.05, z, 0.045]], face];
   const g = sculpt([
@@ -25,7 +25,7 @@ export const sheepBody = once('sheep', () => {
     { a: [0.55, 0.94, -0.08], b: [0.50, 0.90, -0.23], ra: 0.036, rb: 0.022, bone: 1, col: face, k: 0.02, fluff: 0 },
     ...legs([L(2, 0.29, 0.15), L(3, 0.29, -0.15), L(4, -0.33, 0.16), L(5, -0.33, -0.16)]),
   ], {
-    cell: 0.047, fluff: 0.045, fluffScale: 11,
+    cell, fluff: 0.045, fluffScale: 11,
     // alpha-like code in the colour: wool keeps its tone, blue channel above 1 marks "skin" for the shader
     paint: (p, c, prim) => {
       const [x, y, z] = p, ear = Math.abs(z) > 0.125 && x > 0.44;

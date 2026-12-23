@@ -106,7 +106,7 @@ svg { display: block; width: 100%; height: 100%; }
 
 .veil { position: absolute; inset: 0; background: #b3c4bf; color: #2b3d38; display: flex; align-items: center; justify-content: center; font-size: 1.6em; opacity: 0; visibility: hidden; transition: opacity .9s, visibility .9s; }
 .veil.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .35s, visibility .35s; }
-.rotate { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; background: #7f9c8d; pointer-events: auto; font-size: 17px; padding: 3em; }
+.rotate { position: absolute; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; text-align: center; background: #7f9c8d; pointer-events: auto; font-size: 17px; padding: 3em; }
 .rotate svg { width: 6em; height: 6em; margin: 0 auto 1.2em; }
 .rotate p { max-width: 15em; line-height: 1.4; }
 @media (orientation: portrait) and (max-width: 700px) { .rotate { display: flex; } }

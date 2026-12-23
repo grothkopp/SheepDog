@@ -16,12 +16,12 @@ export const MOODS = {
     cloud: 0.55, shade: 0.45, sea: '#22647f', wind: 0.85, stars: 0,
   },
   shower: { // soft rain, silver light
-    az: 235, el: 42, sun: '#dfe8ea', sunI: 1.15, sky: '#7d929e', horizon: '#b4c1c4', fog: '#9fb0b4', fogSun: '#c5cdca',
+    az: 208, el: 38, sun: '#dfe8ea', sunI: 1.15, sky: '#7d929e', horizon: '#b4c1c4', fog: '#9fb0b4', fogSun: '#c5cdca',
     dens: 0.0062, mistH: 8, mist: 0.8, hemi: '#b9c9d1', hemiG: '#5f7843', hemiI: 1.75, exp: 0.95, sat: 1.05, warm: -0.1,
     cloud: 0.95, shade: 0.3, sea: '#3c6470', wind: 0.9, rain: 1, stars: 0,
   },
   after: { // sun after rain, rainbow
-    az: 238, el: 30, sun: '#ffe7b8', sunI: 3.1, sky: '#5e93b8', horizon: '#d5dccf', fog: '#b0c4c4', fogSun: '#ffeabf',
+    az: 204, el: 24, sun: '#ffe7b8', sunI: 3.1, sky: '#5e93b8', horizon: '#d5dccf', fog: '#b0c4c4', fogSun: '#ffeabf',
     dens: 0.0030, mistH: 4, mist: 0.55, hemi: '#bdd3e2', hemiG: '#728c3f', hemiI: 1.1, exp: 1.0, sat: 1.18, warm: 0.2,
     cloud: 0.6, shade: 0.4, sea: '#2a6a80', wind: 0.5, rainbow: 1, stars: 0,
   },
@@ -37,7 +37,7 @@ export const MOODS = {
   },
   dusk: { // blue hour, warm windows
     az: 303, el: 13, sun: '#f0a08c', sunI: 1.7, sky: '#3d5690', horizon: '#e8a99c', fog: '#8f96b4', fogSun: '#f2b096',
-    dens: 0.0028, mistH: 5, mist: 0.75, hemi: '#a3b4ea', hemiG: '#66754c', hemiI: 1.9, exp: 1.08, sat: 1.08, warm: 0.05,
+    dens: 0.0028, mistH: 5, mist: 0.75, hemi: '#a3b4ea', hemiG: '#66754c', hemiI: 2.2, exp: 1.22, sat: 1.1, warm: 0.05,
     cloud: 0.35, shade: 0.1, sea: '#38557a', wind: 0.25, stars: 0.6, night: 1,
   },
 };

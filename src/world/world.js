@@ -49,11 +49,12 @@ export class World {
   }
 
   dispose() {
-    this.scene.traverse((o) => {
+    this.scene.traverse((o) => { // geometry shared between levels simply uploads again
       if (o.isInstancedMesh) o.dispose();
+      o.geometry?.dispose();
+      o.skeleton?.dispose();
     });
-    this.ground.mesh.geometry.dispose();
-    for (const k of ['tCover', 'tHeight', 'tWater', 'tTrail']) this.ground.uniforms[k].value.dispose();
-    this.sky.sun.shadow.map?.dispose();
+    for (const k of ['tDirt', 'tCover', 'tHeight', 'tWater', 'tTrail']) this.ground.uniforms[k].value.dispose();
+    this.sky.sun.dispose();
   }
 }

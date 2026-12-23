@@ -115,9 +115,13 @@ export function wallStones(pts, heightAt, rng, { h = 0.95, w = 0.62, cope = true
 }
 
 export function wallMesh([ms, cols]) {
-  const m = instanced(wallStone(), stoneMaterials().wall, ms, cols);
-  m.castShadow = m.receiveShadow = true;
-  return m;
+  const g = new THREE.Group(), N = 260; // about 26 m of wall per piece, so the rest can be skipped
+  for (let i = 0; i < ms.length; i += N) {
+    const m = instanced(wallStone(), stoneMaterials().wall, ms.slice(i, i + N), cols.slice(i, i + N));
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
 }
 
 export class Stones {
@@ -125,7 +129,12 @@ export class Stones {
     this.group = new THREE.Group();
     const M = stoneMaterials(), rng = makeRng(31), sets = Array.from({ length: 8 }, () => []);
     const put = (v, ...a) => sets[v].push(trs(...a));
-    for (const r of land.rocks) put((r.v ?? 0) + (r.r > 1.3 ? 4 : 0), r.x, r.y + r.r * (r.wet ? 0.1 : 0.16), r.z, rng.range(-0.15, 0.15), r.rot, rng.range(-0.15, 0.15), r.r * 1.05, r.r * r.sy, r.r * rng.range(0.85, 1.15));
+    const near = new Map(); // small stones go in 70 m tiles, two shapes each
+    for (const r of land.rocks) {
+      const big = r.r > 1.3, tile = big ? -1 : (Math.floor(r.x / 70) + 9) * 20 + Math.floor(r.z / 70) + 9;
+      const v = big ? (r.v ?? 0) + 4 : (tile + (r.v ?? 0) % 2) % 4, m = trs( r.x, r.y + r.r * (r.wet ? 0.1 : 0.16), r.z, rng.range(-0.15, 0.15), r.rot, rng.range(-0.15, 0.15), r.r * 1.05, r.r * r.sy, r.r * rng.range(0.85, 1.15));
+      if (big) sets[v].push(m); else { const k = tile * 4 + v; if (!near.has(k)) near.set(k, [v, []]); near.get(k)[1].push(m); }
+    }
     for (const s of land.level.stones || []) {
       for (let i = 0; i < s.n; i++) { // stone circle, one of them fallen
         const a = (i / s.n) * TAU + 0.3, x = s.x + Math.cos(a) * s.r, z = s.z + Math.sin(a) * s.r, h = rng.range(1.0, 1.7), down = s.n > 4 && i === 2;
@@ -142,12 +151,12 @@ export class Stones {
       P(1, -2.5, 0.2, 1.0, 0, 1, 0, 0.6, 0.5, 0.6);
       P(2, 2.6, 0.2, 1.1, 0, 2, 0, 0.7, 0.5, 0.5);
     }
-    sets.forEach((ms, v) => {
-      if (!ms.length) return;
+    for (const [v, ms] of [...sets.entries(), ...near.values()]) {
+      if (!ms.length) continue;
       const m = instanced(geos()[v], M.rock, ms);
       m.castShadow = m.receiveShadow = true;
       this.group.add(m);
-    });
+    }
     for (const w of land.walls) if (w.kind === 'wall') this.group.add(wallMesh(wallStones(w.pts, (x, z) => land.height(x, z), rng)));
   }
 }

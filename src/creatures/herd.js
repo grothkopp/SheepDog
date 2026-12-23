@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { patch } from '../gfx/globals.js';
 import { glsl } from '../gfx/geo.js';
 
+const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), centre = new THREE.Vector3(), WHITE = [1, 1, 1, 0];
+
 const RIG = /* glsl */ `
   attribute vec2 aPart; attribute vec4 iPos; attribute vec4 iAct; attribute vec4 iMisc; attribute vec4 iTint;
   uniform vec4 uNeck; uniform vec4 uHip; uniform vec4 uGait;
@@ -62,7 +64,6 @@ export class Herd {
     for (const k of ['position', 'normal', 'color', 'aPart']) g.setAttribute(k, geometry.attributes[k]);
     const dyn = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
     this.pos = dyn('iPos'); this.act = dyn('iAct'); this.misc = dyn('iMisc'); this.tint = dyn('iTint');
-    agents.forEach((a, i) => this.tint.setXYZW(i, ...(a.tint || [1, 1, 1, 0])));
     g.instanceCount = n;
     const uniforms = {
       uNeck: { value: new THREE.Vector4(...rig.neck) }, uHip: { value: new THREE.Vector4(...rig.hip) }, uGait: { value: new THREE.Vector4(...rig.gait, 0) },
@@ -98,14 +99,22 @@ export class Herd {
     this.update();
   }
 
-  update() {
-    const { pos, act, misc } = this;
-    this.agents.forEach((a, i) => {
+  /** With a camera, animals out of view (and too far out to cast a shadow into it) are left out. */
+  update(cam) {
+    const { pos, act, misc, tint } = this;
+    if (cam) frustum.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    let i = 0;
+    for (const a of this.agents) {
+      if (cam && !frustum.intersectsSphere(ball.set(centre.set(a.x, a.y, a.z), 7))) continue;
+      tint.setXYZW(i, ...(a.tint || WHITE));
       pos.setXYZW(i, a.x, a.y, a.z, a.heading);
       act.setXYZW(i, a.phase || 0, Math.min(1, (a.speed || 0) / this.top), a.graze || 0, a.lie || 0);
       misc.setXYZW(i, a.size || 1, a.hop || 0, a.pitch || 0, a.look || 0);
-    });
-    pos.needsUpdate = act.needsUpdate = misc.needsUpdate = true;
+      i++;
+    }
+    this.mesh.geometry.instanceCount = i;
+    this.mesh.visible = i > 0;
+    tint.needsUpdate = pos.needsUpdate = act.needsUpdate = misc.needsUpdate = true;
   }
 }
 

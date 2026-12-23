@@ -15,7 +15,7 @@ const float LAND = ${SIZE.toFixed(1)};
 vec4 coverAt(vec2 p){
   vec4 c = textureLod(tCover, p/LAND + 0.5, 0.0);
   float edge = smoothstep(${(HALF - 14).toFixed(1)}, ${(HALF - 1).toFixed(1)}, max(abs(p.x), abs(p.y)));
-  return mix(c, vec4(0.0, c.g, c.b, 0.35), edge);
+  return mix(c, vec4(0.0, c.g, 0.0, 0.35), edge); // beyond the map there is only hill and heather
 }
 float trailAt(vec2 p){
   vec2 u = p/${TRAIL_SIZE.toFixed(1)} + 0.5;
@@ -74,7 +74,7 @@ export class Ground {
     const land = this.land, n = quality > 0 ? 288 : 216;
     const a = 165, b = 435; // fine mesh in the middle, coarse towards the mountains
     const warp = (t) => a * t + b * t ** 5;
-    const P = new Float32Array((n + 1) ** 2 * 3), idx = [];
+    const T = 8, P = new Float32Array((n + 1) ** 2 * 3), idx = [], tiles = Array.from({ length: T * T }, () => []);
     const inside = (v) => Math.abs(v) < HALF - 2;
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const x = warp((i / n) * 2 - 1), z = warp((j / n) * 2 - 1), k = (j * (n + 1) + i) * 3;
@@ -82,7 +82,9 @@ export class Ground {
       P[k + 1] = inside(x) && inside(z) ? land.height(x, z) : land.shape(x, z);
       if (i < n && j < n) {
         const q = j * (n + 1) + i;
-        idx.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2);
+        const tri = [q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2];
+        idx.push(...tri);
+        tiles[Math.floor((j / n) * T) * T + Math.floor((i / n) * T)].push(...tri);
       }
     }
     const g = new THREE.BufferGeometry();
@@ -118,11 +120,16 @@ export class Ground {
         // earthy lip along the water
         float bank = smoothstep(0.55, 0.12, above + b2*0.3) * step(0.01, wy);
         col = mix(col, ${glsl('#5d5236')}*(1.0+b3*0.6), bank*0.75*(1.0-c.b));
-        // rock on everything steep: vertical strata, moss in the cracks
-        float st = textureLod(uNoise, vec2((p.x+p.y)*0.021, vWPos.y*0.055), 0.0).g;
-        float st2 = texture2D(uNoise, vec2((p.x-p.y)*0.09, vWPos.y*0.032)).b;
-        vec3 rock = mix(${glsl('#4a4d4b')}, ${glsl('#8a8778')}, st*0.7+st2*0.5) * (0.72 + 0.6*st2 + b2*0.4);
-        rock = mix(rock, ${glsl('#54683a')}, smoothstep(0.45, 0.75, st)*0.45*smoothstep(0.3, 0.75, vWN.y));
+        // rock on everything steep: level beds of sandstone, dark joints, moss on the ledges
+        float ty = vWPos.y + (textureLod(uNoise, p*0.012, 0.0).r - 0.5)*7.0, along = p.x*0.8 + p.y*0.6;
+        float st = textureLod(uNoise, vec2(along*0.010, ty*0.085), 0.0).g;
+        float bed = texture2D(tBrush, vec2(along*0.035, ty*0.21)).r - 0.5;
+        float joint = texture2D(uNoise, vec2((p.x - p.y)*0.11, ty*0.016)).b;
+        float ledge = fract(ty*0.42 + st*1.6);
+        vec3 rock = mix(${glsl('#5a5d5a')}, ${glsl('#a39c88')}, clamp(st*0.9 + bed*1.6, 0.0, 1.0));
+        rock *= 0.80 + 0.5*smoothstep(0.0, 0.5, ledge) - 0.34*smoothstep(0.16, 0.0, ledge) + bed*0.7;
+        rock *= mix(0.62, 1.0, smoothstep(0.24, 0.42, joint));
+        rock = mix(rock, ${glsl('#5f7a35')}, smoothstep(0.70, 0.95, ledge + (b1 + b2)*0.8)*0.6*smoothstep(3.0, 9.0, vWPos.y));
         float steep = smoothstep(0.80, 0.66, vWN.y + (b1+b2)*0.16 + (st-0.5)*0.12);
         col = mix(col, rock, steep);
         col *= mix(1.0, 0.55, smoothstep(0.8, 0.0, vWPos.y)*steep);
@@ -134,10 +141,19 @@ export class Ground {
         col *= 1.0 + gustAt(p)*0.10*(1.0-steep)*(1.0-dirt) - uWet*0.12;
         diffuseColor.rgb = col;`,
     });
-    this.mesh = new THREE.Mesh(g, m);
-    this.mesh.receiveShadow = true;
-    this.mesh.frustumCulled = false;
-    this.group.add(this.mesh);
+    // one set of vertices, drawn in tiles so that whatever lies behind the camera costs nothing
+    const v = new THREE.Vector3();
+    for (const list of tiles) {
+      const part = new THREE.BufferGeometry(), box = new THREE.Box3();
+      part.setAttribute('position', g.attributes.position);
+      part.setAttribute('normal', g.attributes.normal);
+      part.setIndex(list);
+      for (const i of list) box.expandByPoint(v.fromArray(P, i * 3));
+      part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(part, m);
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
   }
 
   #grass(quality) {

@@ -309,12 +309,12 @@ export class Land {
       for (let i = 1; i < r.pts.length - 1; i++) {
         const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1];
         const l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l;
-        const many = noise2(i * 0.21, r.width) > 0.5 ? 3 : 1;
+        const many = noise2(i * 0.21, r.width) > 0.55 ? 6 : 2; // riffles and quiet stretches
         for (let k = 0; k < many; k++) {
           if (rng() > 0.62) continue;
           const off = rng.sign() * (r.width / 2) * rng.range(0.55, 1.3);
           const x = ax + nx * off + rng.range(-1, 1), z = az + nz * off + rng.range(-1, 1);
-          if (this.bridges.some((b) => Math.hypot(x - b.x, z - b.z) < 5)) continue;
+          if (this.bridges.some((b) => Math.hypot(x - b.x, z - b.z) < b.len / 2 + 6)) continue; // keep the way over free
           if ((lv.fords || []).some((f) => Math.hypot(x - f[0], z - f[1]) < f[2] + 1)) continue;
           if (Math.abs(x) > HALF - 5 || Math.abs(z) > HALF - 5) continue;
           this.rocks.push({ x, z, y: this.height(x, z), r: rng.range(0.25, 0.95), sy: 0.7, rot: rng() * TAU, v: rng.int(0, 3), wet: 1 });
@@ -328,6 +328,7 @@ export class Land {
         const a = rng() * TAU, q = Math.sqrt(rng());
         const x = s.x + Math.cos(a) * q * s.rx, z = s.z + Math.sin(a) * q * (s.rz ?? s.rx);
         if (!this.free(x, z, 0.7, { wall: 0.4 })) continue;
+        if (s.kind === 'tussock' && this.cover(x, z, 2) > 0.2) continue;
         const scale = rng.range(0.6, 1.25) * (s.scale || 1);
         this.shrubs.push({ kind: s.kind, x, z, y: this.height(x, z), scale, rot: rng() * TAU });
         n++;

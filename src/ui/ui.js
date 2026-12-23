@@ -161,6 +161,13 @@ export class UI {
     this.hintBox.classList.toggle('on', Boolean(text));
   }
 
+  stickAt(s) {
+    this.stick.classList.toggle('on', Boolean(s));
+    if (!s) return;
+    this.stick.style.left = `${s.x}px`; this.stick.style.top = `${s.y}px`;
+    this.stick.firstChild.style.transform = `translate(${s.dx * 2.8}em, ${s.dy * 2.8}em)`;
+  }
+
   wake() { this.idle = 0; this.root.classList.remove('is-idle'); }
 
   /** Called every frame while playing. bearings are screen-relative, 0 = up. */

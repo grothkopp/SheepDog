@@ -77,6 +77,7 @@ function materials() {
         vec4 wp0 = instanceMatrix*vec4(position,1.0);
         vec2 sw = swayAt(wp0.xz, position.x*5.0);
         transformed.xz += sw*aTip*aTip*0.34;`,
+      fNormal: 'normal = normalize(vNormal);',
     }),
   };
   return mats;
@@ -102,7 +103,7 @@ function blob(b, rng, [cx, cy, cz], [rx, ry, rz], n, size, col, crown, shadeLow 
 
 function makeTree(type, seed) {
   const rng = makeRng(seed), wood = new Builder(), leaf = new Builder({ uv: 2, aCard: 4 });
-  const bark = rgb({ oak: '#5b4a38', ash: '#6f675a', thorn: '#5a4d42', spruce: '#54402f', birch: '#c9c6ba' }[type]);
+  const bark = rgb({ oak: '#5c5446', ash: '#6f675a', thorn: '#5a4d42', spruce: '#54402f', birch: '#c9c6ba' }[type]);
   const dark = bark.map((v) => v * 0.55);
   const branch = (from, to, r0, r1, sides = 6) => {
     const pts = [];
@@ -201,7 +202,7 @@ function makeRosette({ n, len, width, droop, stiff, from, to, seed }) {
   const rng = makeRng(seed), b = new Builder({ aTip: 1 }), c0 = rgb(from), c1 = rgb(to);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + rng.range(-0.3, 0.3), l = len * rng.range(0.7, 1.15), r0 = rng.range(0, 0.12);
-    const lean = rng.range(0.5, 1) * droop, cs = Math.cos(a), sn = Math.sin(a), seg = 4;
+    const lean = rng.range(0.5, 1) * droop, cs = Math.cos(a), sn = Math.sin(a), seg = 3;
     let prev;
     for (let k = 0; k <= seg; k++) {
       const t = k / seg, out = r0 + l * lean * t ** 1.4, y = l * stiff * (t - lean * 0.45 * t * t), w = width * (k === seg ? 0.02 : Math.sin(0.35 + t * 2.5));
@@ -212,6 +213,17 @@ function makeRosette({ n, len, width, droop, stiff, from, to, seed }) {
     }
   }
   return b.build();
+}
+
+/** One batch per 80 m tile, so plants outside the view and the shadow window cost nothing. */
+function tiles(list) {
+  const m = new Map();
+  for (const t of list) {
+    const k = `${Math.floor(t.x / 80)}:${Math.floor(t.z / 80)}`;
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(t);
+  }
+  return m;
 }
 
 const cache = new Map();
@@ -233,10 +245,9 @@ export class Plants {
       const ms = list.map((t) => trs(t.x, t.y - 0.1, t.z, 0, type === 'thorn' ? rng.range(-0.35, 0.35) : t.rot, 0, t.scale, t.scale * rng.range(0.9, 1.12), t.scale));
       const cols = list.map((t) => { const l = 0.82 + t.tint * 0.4; return [l * (0.9 + ((t.tint * 7) % 1) * 0.3), l, l * 0.92]; });
       const lm = type === 'spruce' ? M.needle : M.leaf;
-      // one batch per 80 m tile, so woods outside the view and the shadow window cost nothing
-      const tiles = new Map();
-      list.forEach((t, i) => { const q = `${Math.floor(t.x / 80)}:${Math.floor(t.z / 80)}`; if (!tiles.has(q)) tiles.set(q, []); tiles.get(q).push(i); });
-      for (const ids of tiles.values()) {
+      const index = new Map(list.map((t, i) => [t, i]));
+      for (const part of tiles(list).values()) {
+        const ids = part.map((t) => index.get(t));
         const wood = instanced(g.wood, M.wood, ids.map((i) => ms[i])), leaves = instanced(g.leaf, lm.m, ids.map((i) => ms[i]), ids.map((i) => cols[i]));
         leaves.customDepthMaterial = lm.d;
         leaves.boundingSphere.radius += 2;
@@ -247,12 +258,14 @@ export class Plants {
     const shrubs = (kind, geo, mat, depth, y = 0) => {
       const list = land.shrubs.filter((s) => s.kind === kind);
       if (!list.length) return;
-      const m = instanced(geo, mat, list.map((s) => trs(s.x, s.y + y, s.z, 0, s.rot, 0, s.scale)),
-        list.map(() => { const l = rng.range(0.85, 1.15); return [l, l, l]; }));
-      if (depth) m.customDepthMaterial = depth;
-      m.castShadow = Boolean(depth);
-      m.receiveShadow = true;
-      this.group.add(m);
+      for (const part of tiles(list).values()) {
+        const m = instanced(geo, mat, part.map((s) => trs(s.x, s.y + y, s.z, 0, s.rot, 0, s.scale)),
+          part.map(() => { const l = rng.range(0.85, 1.15); return [l, l, l]; }));
+        if (depth) m.customDepthMaterial = depth;
+        m.castShadow = Boolean(depth);
+        m.receiveShadow = true;
+        this.group.add(m);
+      }
     };
     shrubs('gorse', cached('gorse', () => makeShrub('gorse', 1)), M.gorse.m, M.gorse.d);
     shrubs('heather', cached('heather', () => makeShrub('heather', 2)), M.heather.m, M.heather.d);

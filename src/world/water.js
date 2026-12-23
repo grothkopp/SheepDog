@@ -122,8 +122,8 @@ export class Water {
         float wob = texture2D(uNoise, vec2(ac*0.10, al*0.012 - t*0.012)).r;
         float s1 = texture2D(tBrush, vec2(ac*0.55 + wob*0.35, al*0.030 - t*0.085*sp)).r;
         float s2 = texture2D(tBrush, vec2(ac*0.9 - wob*0.4 + 0.3, al*0.055 - t*0.15*sp)).r;
-        float n1 = texture2D(uNoise, p*0.09 + vec2(0.0, t*0.05)).r;
-        vec3 N = normalize(vec3((s1-0.5)*0.9, 1.0, (s2-0.5)*0.9));
+        s1 = smoothstep(0.34, 0.66, s1); s2 = smoothstep(0.34, 0.66, s2);
+        vec3 N = normalize(vec3((s1-0.5)*0.45, 1.0, (s2-0.5)*0.45));
         vec3 V = normalize(cameraPosition - vWPos);
         float fr = 0.04 + 0.96*pow(1.0 - max(dot(N,V),0.0), 5.0);
         vec3 col = mix(${glsl('#6a9a8e')}, ${glsl('#2c6076')}, smoothstep(0.10, 0.80, depth));
@@ -133,8 +133,8 @@ export class Water {
         col += uSunCol*pow(max(dot(N,H),0.0), 60.0)*0.35;
         col *= mix(0.72, 1.0, cloudShade(p));
         // white water: threads in the current, collars at the bank and around stones
-        float foam = smoothstep(0.575, 0.66, s1*0.6 + s2*0.4)*0.62;
-        foam = max(foam, smoothstep(0.30 + steep*0.5, 0.04, depth + (s2-0.5)*0.45)*0.85);
+        float foam = smoothstep(0.70, 0.90, s1*0.55 + s2*0.45)*0.6;
+        foam = max(foam, smoothstep(0.30 + steep*0.5, 0.04, depth + (s2-0.5)*0.26)*0.85);
         foam = max(foam, steep*smoothstep(0.42, 0.62, s2*0.6+s1*0.4));
         col = mix(col, ${glsl('#eaf3f0')}*(0.5 + 0.42*uSunCol), foam);
         float alpha = max(mix(0.40, 0.94, smoothstep(0.0, 0.7, depth)), foam) * smoothstep(0.0, 0.08, depth);

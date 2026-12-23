@@ -215,7 +215,7 @@ export class Life {
     }
     for (const p of this.puffins || []) { p.t -= dt; if (p.t < 0) { p.t = r.range(1, 6); p.heading += r.range(-0.9, 0.9); p.hopV = r() < 0.4 ? 1.6 : 0; } p.hop = Math.max(0, p.hop + (p.hopV || 0) * dt); p.hopV = p.hop > 0 ? p.hopV - 9 * dt : 0; }
     if (this.farmer) { this.farmer.heading = lerp(this.farmer.heading, Math.atan2(dog.z - this.farmer.z, dog.x - this.farmer.x), damp(1, dt)); }
-    for (const g of this.gulls || []) updateSoar(g, dt, this.time);
+    for (const g of this.gulls || []) { updateSoar(g, dt, this.time); g.floor = lerp(g.floor ?? 0, Math.max(0, land.height(g.x, g.z) + 6 - g.y), damp(2, dt)); g.y += g.floor; }
     for (const p of [this.crows, this.waders]) if (p) { p.update(dt, dog, flock); if (p.took) this.sounds.push({ type: 'flutter', a: p.agents[0], crow: p === this.crows }); }
     if (this.murmur) this.murmur.uniforms.uOn.value = smooth(0.35, 0.75, this.world.mood);
     if (this.boat) { const b = this.boat; b.position.x += dt * 0.55; if (b.position.x > 170) b.position.x = -260; b.rotation.set(Math.sin(this.time * 0.7) * 0.05 + 0.1, 0, Math.sin(this.time * 0.9) * 0.035); b.position.y = Math.sin(this.time * 0.8) * 0.12 - 0.15; }

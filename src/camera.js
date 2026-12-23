@@ -27,7 +27,7 @@ export class Rig {
       x = lerp(x, m.x, w); z = lerp(z, m.z, w);
       spread = Math.min(d, 34) * smooth(48, 30, d) + Math.min(m.r, 15) * 0.7;
     }
-    if (done) { x = lerp(dog.x, land.goal.x, 0.6); z = lerp(dog.z, land.goal.z, 0.6); }
+    if (done) { const c = flock.sheep, n = c.length; x = lerp(dog.x, c.reduce((a, s) => a + s.x, 0) / n, 0.6); z = lerp(dog.z, c.reduce((a, s) => a + s.z, 0) / n, 0.6); }
     x += dog.vx * 0.35; z += dog.vz * 0.35;
     if (this.glance) {
       const g = this.glance;
@@ -46,7 +46,7 @@ export class Rig {
     this.t = (this.t || 0) + dt;
     this.yaw += (this.yawWish - this.yaw) * damp(6, dt);
     const yaw = this.yaw + Math.sin(this.t * 0.07) * 0.24 * this.drift;
-    const base = 0.43 + (this.zoom - 1) * 0.16;
+    const base = 0.405 + (this.zoom - 1) * 0.16;
     this.pitch = lerp(this.pitch, lerp(base, title ? 0.27 : 0.33, this.drift), damp(0.7, dt));
     this.first = false;
 
@@ -56,8 +56,9 @@ export class Rig {
     const g = land.ground(cam.position.x, cam.position.z) + 4.5;
     this.lift = lerp(this.lift || 0, Math.max(0, g - cam.position.y), damp(2.5, dt));
     cam.position.y += this.lift;
-    const ahead = D * lerp(0.40, 0.55, this.drift);
-    this.v.set(F.x - Math.sin(yaw) * ahead, F.y + lerp(0.8, 2.6, this.drift), F.z - Math.cos(yaw) * ahead);
+    this.end = lerp(this.end || 0, done ? 1 : 0, damp(0.5, dt));
+    const ahead = D * lerp(lerp(0.40, 0.55, this.drift), 0.03, this.end);
+    this.v.set(F.x - Math.sin(yaw) * ahead, F.y + lerp(lerp(0.8, 2.6, this.drift), 1.2, this.end), F.z - Math.cos(yaw) * ahead);
     cam.lookAt(this.v);
     this.shift = lerp(this.shift, title ? 1 : 0, damp(1.5, dt));
     const W = 1000, H = W / cam.aspect;

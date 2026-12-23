@@ -25,6 +25,7 @@ export class Game {
     this.canvas = canvas;
     const params = new URLSearchParams(location.search);
     this.debug = params.has('debug');
+    if (this.debug) { this.G = G; this.snapshot = (kind) => this.#photo(kind, this.life.spots.find((s) => s.kind === kind)?.a); }
     const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4;
     this.quality = store.quality ?? (params.has('q') ? Number(params.get('q')) : coarse ? (cores >= 6 ? 1 : 0) : 2);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -88,7 +89,7 @@ export class Game {
     this.pip = new Pip(this.dog);
     w.scene.add(this.pip.group);
     for (const s of this.flock.sheep) s.tint = [...(s.dark ? FACE.dark : FACE.light), s.mark];
-    this.herd = new Herd(sheepBody(), this.flock.sheep, RIGS.sheep, { sheep: true });
+    this.herd = new Herd(sheepBody([0.082, 0.07, 0.06][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
     w.scene.add(this.herd.mesh, this.ring);
     this.life = new Life(w);
     w.scene.add(this.life.group);
@@ -222,6 +223,7 @@ export class Game {
       this.once('move');
       return;
     }
+    this.ui.stickAt(i.stick);
     const q = i.dir();
     if (q) {
       const l = Math.hypot(q.x, q.y), reach = lerp(1.8, 18, l * l), c = Math.cos(yaw), s = Math.sin(yaw);
@@ -249,6 +251,10 @@ export class Game {
     if (this.state === 'title') { // Pip works quietly on his own behind the signpost
       if (Math.sin(this.time * 0.16) > -0.2) autopilot(dog, flock, land, this.pilot); else { dog.target = null; dog.release(); }
       if (dog.target) { const dx = dog.target.x - dog.x, dz = dog.target.z - dog.z, l = Math.hypot(dx, dz); if (l > 4.5) { dog.target.x = dog.x + (dx / l) * 4.5; dog.target.z = dog.z + (dz / l) * 4.5; } }
+    }
+    if (this.finished && land.goal.type === 'zone' && !dog.target) { // stays with the flock as it wanders off to graze
+      const front = Math.max(...flock.sheep.map((s) => s.z));
+      if (dog.z > front + 8) dog.go(flock.sheep.reduce((a, s) => a + s.x, 0) / flock.sheep.length, front + 4.5, false);
     }
     dog.petted = Math.max(0, (dog.petted || 0) - dt);
     // what is Pip looking at?
@@ -285,7 +291,7 @@ export class Game {
     G.uHero.value.set(dog.x, dog.y + 0.6, dog.z);
     world.update(dt);
     this.pip.update(dt, land);
-    this.herd.update();
+    this.herd.update(rig.cam);
     this.life.update(dt, dog, flock, this.finished);
     this.#drawRing(dt);
 
@@ -350,6 +356,7 @@ export class Game {
     if (this.world.sky.now.rainbow > 0.75) spots.push({ kind: 'rainbow', a: null });
     for (const { kind, a } of spots) {
       if (store.photos[kind]) continue;
+      if (a?.air) continue; // still flying
       if (kind === 'starling' && this.life.murmur.uniforms.uOn.value < 0.9) continue;
       let ok = !a;
       if (a) {
@@ -362,8 +369,9 @@ export class Game {
   }
 
   #photo(kind, a) {
+    this.herd.update(); // everybody back into the picture
     const r = this.renderer, W = 480, H = 320, cam = (this.photoCam ||= new THREE.PerspectiveCamera(30, W / H, 0.2, 2300));
-    const dist = { hare: 4.2, puffin: 3.2, crow: 4.5, wader: 4, heron: 6, seal: 6.5, fox: 6, donkey: 7.5, gull: 8, hooker: 46, starling: 95, pip: 4.4 }[kind] || 6;
+    const dist = { hare: 4.2, puffin: 3.2, crow: 4.5, wader: 2.6, heron: 6, seal: 6.5, fox: 6, donkey: 7.5, gull: 5, hooker: 46, starling: 95, pip: 4.4 }[kind] || 6;
     const h = this.land.height.bind(this.land), sun = G.uSunDir.value, best = new THREE.Vector3();
     if (kind === 'rainbow') {
       best.set(this.dog.x + sun.x * 20, 0, this.dog.z + sun.z * 20);
@@ -375,10 +383,10 @@ export class Game {
       cam.fov = 30;
       let q = -1;
       for (let i = 0; i < 16; i++) { // walk around it and take the spot with sun in the back and a free view
-        const an = (i / 16) * Math.PI * 2, x = a.x + Math.cos(an) * dist, z = a.z + Math.sin(an) * dist, low = kind === 'gull' ? -1.5 : dist * 0.2;
+        const an = (i / 16) * Math.PI * 2, x = a.x + Math.cos(an) * dist, z = a.z + Math.sin(an) * dist, low = kind === 'gull' ? 0.9 : dist * 0.2;
         const y = Math.max(a.y + low, h(x, z) + 0.7, 0.5);
-        const mid = h((x + a.x) / 2, (z + a.z) / 2) < (y + a.y) / 2 + 0.2 ? 1 : 0, face = a.heading != null ? Math.cos(an - a.heading - 0.6) : 0;
-        const v = mid * 3 + (Math.cos(an) * sun.x + Math.sin(an) * sun.z) * 0.8 + face * 0.9 - Math.abs(y - a.y) * 0.08;
+        const mid = h((x + a.x) / 2, (z + a.z) / 2) < (y + a.y) / 2 + 0.2 ? 1 : 0, face = a.heading != null ? Math.cos(an - a.heading - 0.95) : 0;
+        const v = mid * 3 + (Math.cos(an) * sun.x + Math.sin(an) * sun.z) * 0.8 + face * 0.9 - Math.abs(y - a.y) * (kind === 'gull' ? 1 : 0.08);
         if (v > q) { q = v; best.set(x, y, z); }
       }
       cam.position.copy(best);
@@ -410,7 +418,10 @@ export class Game {
 
   #finish(level) {
     this.finished = true;
-    this.dog.target = null;
+    // Pip sits down by the gate, or in front of the flock where there is none
+    const g = this.land.goal, S = this.flock.sheep, mid = (k) => S.reduce((q, s) => q + s[k], 0) / S.length;
+    const [mx, mz, off] = g.type === 'pen' ? [...g.gateMid, 3.2] : [mid('x'), Math.max(...S.map((s) => s.z)), 5], [ox, oz] = g.out || [0, 1];
+    this.dog.go(mx + ox * off, mz + oz * off, false);
     store.done[level.id] = (store.done[level.id] || 0) + 1;
     save();
     this.world.buildings.closeGate();
