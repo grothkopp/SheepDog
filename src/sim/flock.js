@@ -114,48 +114,54 @@ export class Flock {
     else this.main = { x: this.land.goal.x, z: this.land.goal.z, r: 5, n: 0 };
   }
 
-  update(dt, dog) {
+  /** dogs: one dog, or several; each sheep minds the one that bothers it most. */
+  update(dt, dogs) {
+    dogs = [].concat(dogs);
     this.time += dt;
     const S = this.sheep, land = this.land, n = S.length, goal = land.goal, rng = this.rng;
     this.groupTimer -= dt;
     if (this.groupTimer <= 0) { this.groupTimer = 0.35; this.#cluster(); }
 
     // the dog's presence: lying down it is almost furniture, running it fills the field
-    const press = dog.pressure, reach = 5 + 11 * press;
     const o = this._o || (this._o = {}), dir = this._d || (this._d = {});
     let homeCount = 0;
-    this.peace = press > 0.2 ? 0 : (this.peace || 0) + dt; // how long the dog has left them alone
+    this.peace = dogs.some((d) => d.pressure > 0.2) ? 0 : (this.peace || 0) + dt; // how long the dog has left them alone
+
+    // positions once more in flat arrays: the pair loop below runs through them tens of thousands of times
+    if (this.px?.length !== n) { this.px = new Float64Array(n); this.pz = new Float64Array(n); this.in = new Uint8Array(n); }
+    const { px, pz, in: inside } = this;
+    for (let i = 0; i < n; i++) { px[i] = S[i].x; pz[i] = S[i].z; inside[i] = S[i].home ? 1 : 0; }
 
     for (let i = 0; i < n; i++) {
       const s = S[i];
-      const dx = s.x - dog.x, dz = s.z - dog.z, dd = Math.hypot(dx, dz) || 0.01;
-      let threat = press * smooth(reach * s.bold, 1.5, dd);
+      let dog = null, dx = 0, dz = 0, dd = 0, press = 0, threat = -1;
+      for (const q of dogs) {
+        const ex = s.x - q.x, ez = s.z - q.z, d = Math.hypot(ex, ez) || 0.01, t = q.pressure * smooth((5 + 11 * q.pressure) * s.bold, 1.5, d);
+        if (t > threat || (t === threat && d < dd)) { dog = q; dx = ex; dz = ez; dd = d; press = q.pressure; threat = t; }
+      }
       if (s.home) threat *= 0.25;
 
       // neighbours: separation, shared motion, local centre, contagious alarm
       let cx = 0, cz = 0, cw = 0, ax = 0, az = 0, aw = 0, sx = 0, sz = 0, alarm = 0, near = 0;
       const calm = 1 - clamp(s.stress * 1.6);
       const space = (s.lamb ? 0.95 : 1.28) + calm * 1.25;
+      const x0 = s.x, z0 = s.z, in0 = s.home ? 1 : 0;
       for (let j = 0; j < n; j++) {
-        if (j === i) continue;
-        const b = S[j];
-        if (b.home !== s.home) continue;
-        const ex = b.x - s.x, ez = b.z - s.z, d2 = ex * ex + ez * ez;
-        if (d2 > 1600) continue;
+        if (j === i || inside[j] !== in0) continue;
+        const ex = px[j] - x0, ez = pz[j] - z0, d2 = ex * ex + ez * ez;
+        if (d2 > 676) continue; // 26 m is as far as a sheep cares
         const d = Math.sqrt(d2) || 0.01;
+        const w = 1 / (4 + d);
+        cx += px[j] * w; cz += pz[j] * w; cw += w;
+        if (d > 6) continue;
+        const b = S[j];
         if (d < space && s.mother !== b && b.mother !== s) {
           const k = (space - d) / space, q = k * k * (d < 1 ? 3 : 1.4) / d;
           sx -= ex * q; sz -= ez * q;
         }
-        if (d < 26) {
-          const w = 1 / (4 + d);
-          cx += b.x * w; cz += b.z * w; cw += w;
-        }
-        if (d < 6) {
-          ax += b.vx; az += b.vz; aw++;
-          near++;
-          if (b.stress > alarm) alarm = b.stress;
-        }
+        ax += b.vx; az += b.vz; aw++;
+        near++;
+        if (b.stress > alarm) alarm = b.stress;
       }
       const want = Math.max(threat, near ? alarm * 0.93 - 0.07 : 0);
       if (want > s.stress) s.stress += (want - s.stress) * damp(3.2, dt);
@@ -307,6 +313,7 @@ export class Flock {
         this.events.push({ type: 'home', sheep: s });
       }
       if (s.home) homeCount++;
+      px[i] = s.x; pz[i] = s.z; inside[i] = s.home ? 1 : 0;
     }
     this.home = homeCount;
   }

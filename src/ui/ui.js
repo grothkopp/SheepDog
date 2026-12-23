@@ -142,7 +142,7 @@ export class UI {
 
   finish(level, total, next) {
     const L = t(), d = this.done;
-    d.replaceChildren(el('h2', '', L.done), el('p', '', L.doneSub(total)));
+    d.replaceChildren(el('h2', '', level.mate ? L.doneTwo : L.done), el('p', '', L.doneSub(total)));
     const row = el('div', 'row'), b1 = el('button', 'pill', L.stay);
     b1.addEventListener('click', () => this.on.stay());
     row.append(b1);
@@ -159,6 +159,7 @@ export class UI {
     this.hintKey = key;
     if (text) this.hintBox.textContent = text;
     this.hintBox.classList.toggle('on', Boolean(text));
+    this.compass.classList.toggle('look', key === 'lost' || key === 'stray');
   }
 
   stickAt(s) {

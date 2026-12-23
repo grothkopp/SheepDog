@@ -6,8 +6,9 @@ import { Land } from '../world/land.js';
 export const DOG = { creep: 1.7, trot: 5.2, run: 10.2 };
 
 export class Dog {
-  constructor(land, x, z) {
+  constructor(land, x, z, pace = 1) {
     this.land = land;
+    this.pace = pace;
     Object.assign(this, { x, z, y: land.ground(x, z), vx: 0, vz: 0, heading: -Math.PI / 2, speed: 0, turn: 0, phase: 0 });
     this.target = null;      // {x, z}
     this.held = false;       // finger still down
@@ -48,7 +49,7 @@ export class Dog {
       if (d < 0.7) {
         if (!this.held) this.target = null;
       } else {
-        want = d < 5 ? lerp(DOG.creep * 0.6, DOG.trot * 0.7, d / 5) : lerp(DOG.trot * 0.7, DOG.run, smooth(5, 17, d));
+        want = this.pace * (d < 5 ? lerp(DOG.creep * 0.6, DOG.trot * 0.7, d / 5) : lerp(DOG.trot * 0.7, DOG.run, smooth(5, 17, d)));
         dx /= d; dz /= d;
         [dx, dz] = this.#outrun(dx, dz, d, flock);
       }

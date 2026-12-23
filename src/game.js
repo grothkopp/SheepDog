@@ -4,7 +4,7 @@ import { G } from './gfx/globals.js';
 import { World } from './world/world.js';
 import { Flock } from './sim/flock.js';
 import { Dog } from './sim/dog.js';
-import { autopilot } from './sim/autopilot.js';
+import { autopilot, helper } from './sim/autopilot.js';
 import { Pip } from './creatures/pip.js';
 import { Herd, RIGS } from './creatures/herd.js';
 import { sheepBody } from './creatures/bodies.js';
@@ -13,6 +13,7 @@ import { Audio } from './audio/audio.js';
 import { Rig } from './camera.js';
 import { Input } from './input.js';
 import { UI } from './ui/ui.js';
+import { Ease } from './ease.js';
 import { store, save } from './ui/store.js';
 import { LEVELS, byId } from './levels/index.js';
 import { clamp, damp, lerp, smooth, noise2 } from './core.js';
@@ -32,7 +33,8 @@ export class Game {
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.scale = 1; // dynamic resolution
+    this.ease = new Ease(this.debug ? 0 : store.ease);
+    this.scale = this.ease.now[0]; // dynamic resolution
     this.rig = new Rig(innerWidth / innerHeight);
     this.audio = new Audio();
     this.state = 'title';
@@ -46,7 +48,7 @@ export class Game {
     this.input = new Input(canvas, {
       any: () => { this.ui.wake(); if (this.state === 'play') this.ui.dismissCard(); this.unlock(); }, release: () => this.dog?.release(), tap: (x, y) => this.tap(x, y), bark: () => this.bark(),
       pause: () => (this.state === 'pause' ? this.resume() : this.pause()),
-      zoom: (k) => { if (this.state === 'play') { this.rig.zoom = clamp(this.rig.zoom * k, 0.55, 1.7); this.once('zoom'); } },
+      zoom: (k) => { if (this.state === 'play') { this.rig.zoom = clamp(this.rig.zoom * k, 0.55, this.mate ? 2.3 : 1.8); this.once('zoom'); } },
       turn: (a) => { if (this.state === 'play') this.rig.yawWish += a; },
     });
     addEventListener('resize', () => this.resize());
@@ -63,6 +65,7 @@ export class Game {
     this.audio.setVolume({ sound: store.sound ? 1 : 0, music: store.music ? 1 : 0 });
     if (store.quality != null && store.quality !== this.quality) {
       this.quality = store.quality;
+      this.ease = new Ease(store.ease = 0);
       this.scale = 1;
       this.reloadOnResume = true;
       this.resize();
@@ -74,6 +77,7 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, PIXELS[this.quality]) * this.scale);
     this.renderer.setSize(w, h, false);
     this.rig.cam.aspect = w / h;
+    this.rig.near = clamp(h / 390, 0.84, 1); // a little closer on small phones
     this.rig.cam.fov = 36;
     this.rig.cam.updateProjectionMatrix();
   }
@@ -88,10 +92,16 @@ export class Game {
     this.flock = new Flock(this.land, Math.floor(Math.random() * 1e6));
     this.pip = new Pip(this.dog);
     w.scene.add(this.pip.group);
+    // on the big headland a second dog comes along
+    this.mate = level.mate ? new Dog(this.land, ...level.mate, 0.82) : null;
+    this.bailey = this.mate && new Pip(this.mate, '#6b3a1e');
+    if (this.bailey) w.scene.add(this.bailey.group);
+    this.help = {};
     for (const s of this.flock.sheep) s.tint = [...(s.dark ? FACE.dark : FACE.light), s.mark];
     this.herd = new Herd(sheepBody([0.082, 0.07, 0.06][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
     this.herdFar = new Herd(sheepBody([0.12, 0.105, 0.095][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
     w.scene.add(this.herd.mesh, this.herdFar.mesh, this.ring);
+    w.ground.setDensity(this.ease.now[1]);
     this.life = new Life(w);
     w.scene.add(this.life.group);
     this.audio.setLevel(level, this.land);
@@ -107,6 +117,8 @@ export class Game {
     this.rig.dist = 40;
     this.rig.snap(this.dog.x, this.land.ground(this.dog.x, this.dog.z), this.dog.z - 5);
     this.hintT = 0;
+    this.met = false;
+    this.awayT = 0;
     this.played = 0;
     this.pilot = {};
     this.photoT = {};
@@ -172,6 +184,10 @@ export class Game {
   tap(nx, ny) {
     if (this.state !== 'play') return;
     // a tap on the resting dog is a pat on the head
+    if (this.mate) {
+      const m = this.mate, q = this.rig.project(m.x, m.y + 0.7, m.z);
+      if (q.z < 1 && Math.hypot((q.x - nx) * innerWidth, (q.y - ny) * innerHeight) < 84) { this.swapDogs(); return; }
+    }
     const d = this.dog, v = this.rig.project(d.x, d.y + 0.7, d.z);
     if (d.speed < 0.5 && Math.hypot((v.x - nx) * innerWidth, (v.y - ny) * innerHeight) < 90) {
       d.target = null;
@@ -180,6 +196,17 @@ export class Game {
       navigator.vibrate?.(12);
       if (!store.photos.pip) this.#photo('pip', { x: d.x, y: d.y, z: d.z });
     }
+  }
+
+  /** The player takes over the other dog, the first one helps out from here on. */
+  swapDogs() {
+    [this.dog, this.mate] = [this.mate, this.dog];
+    this.dog.pace = 1; this.mate.pace = 0.82;
+    for (const d of [this.dog, this.mate]) { d.target = null; d.release(); d.idle = 0; }
+    this.help = {};
+    this.audio.bark(this.dog, true);
+    navigator.vibrate?.(12);
+    this.once('mate');
   }
 
   lookAtStray() {
@@ -242,7 +269,7 @@ export class Game {
     const dt = Math.min(dtReal, 0.05);
     if (!this.halted) this.step(dt);
     this.#render(dt);
-    if (!this.debug) this.#adapt(dtReal);
+    if (!this.debug && this.ease.frame(dtReal)) this.#eased();
   }
 
   step(dt) {
@@ -266,13 +293,16 @@ export class Game {
       dog.gaze = stray && Math.sin(this.time * 0.35) > 0 ? stray : flock.main;
     }
     const steps = dt > 0.034 ? 2 : 1;
-    for (let i = 0; i < steps; i++) { dog.update(dt / steps, flock, this.finished); flock.update(dt / steps, dog); }
-    for (const e of dog.events.splice(0)) if (e === 'hop') { this.once('hop'); setTimeout(() => this.audio.thud(dog.x, dog.z), 480); }
+    const mate = this.mate, dogs = mate ? [dog, mate] : dog;
+    if (mate && !this.finished) { helper(mate, flock, land, dog, this.help); mate.gaze = flock.strays[0] || flock.main; }
+    for (let i = 0; i < steps; i++) { dog.update(dt / steps, flock, this.finished); mate?.update(dt / steps, flock, this.finished); flock.update(dt / steps, dogs); }
+    for (const q of [].concat(dogs)) for (const e of q.events.splice(0)) if (e === 'hop') { if (q === dog) this.once('hop'); setTimeout(() => this.audio.thud(q.x, q.z), 480); }
     if (dog.swim > 0.6 && !this.wasSwim) this.audio.splash(dog.x, dog.z);
     this.wasSwim = dog.swim > 0.4;
 
     // tracks in the grass
     if (dog.speed > 0.4 && !dog.air) world.ground.stamp(dog.x, dog.z, 60 * dt * 6);
+    if (mate && mate.speed > 0.4 && !mate.air) world.ground.stamp(mate.x, mate.z, 60 * dt * 6);
     for (const s of flock.sheep) if (s.speed > 0.3) world.ground.stamp(s.x, s.z, 60 * dt * 3.4);
 
     for (const e of flock.events.splice(0)) {
@@ -292,8 +322,10 @@ export class Game {
     G.uHero.value.set(dog.x, dog.y + 0.6, dog.z);
     world.update(dt);
     this.pip.update(dt, land);
-    this.herd.update(rig.cam, 0, 44);
-    this.herdFar.update(rig.cam, 44);
+    this.bailey?.update(dt, land);
+    const near = [34, 40, 44][this.quality];
+    this.herd.update(rig.cam, 0, near);
+    this.herdFar.update(rig.cam, near);
     this.life.update(dt, dog, flock, this.finished);
     this.#drawRing(dt);
 
@@ -333,8 +365,13 @@ export class Game {
     this.hintT += dt;
     let key = null;
     const near = Math.hypot(m.x - dog.x, m.z - dog.z) - m.r, t = this.played;
+    // run off without them, and not yet used to the compass
+    const alone = Math.min(...flock.groups.map((g) => Math.hypot(g.x - dog.x, g.z - dog.z) - g.r));
+    if (alone < 14) this.met = true;
+    this.awayT = this.met && alone > 32 && alone < Infinity && (h.lost || 0) < 3 && !this.finished ? (this.awayT || 0) + dt : 0;
     if (!this.finished && t > 6) {
-      if (!h.move || (t < 9 && !h.push)) key = 'move';
+      if (this.mate && !h.mate) { key = 'mate'; if (t > 17) this.once('mate'); }
+      else if (!h.move || (t < 9 && !h.push)) key = 'move';
       else if (!h.push) { key = 'push'; if (m.n && near < 6 && flock.sheep.filter((s) => s.stress > 0.2).length > 3) { this.pushT = (this.pushT || 0) + dt; if (this.pushT > 5) { this.once('push'); this.hintT = 0; } } }
       else if (!h.speed) { key = this.hintT > 4 ? 'speed' : null; if (this.hintT > 11) { this.once('speed'); this.hintT = 0; } }
       else if (!h.rest) { key = this.hintT > 9 ? 'rest' : null; if (this.hintT > 18 || (key && dog.pose === 'lie')) { this.once('rest'); this.hintT = 0; } }
@@ -343,6 +380,7 @@ export class Game {
       else if (!h.bark && t > 80 && this.hintT > 20) { key = 'bark'; if (this.hintT > 28) { this.once('bark'); this.hintT = 0; } }
       else if (!h.zoom && t > 120 && this.hintT > 25 && matchMedia('(pointer: coarse)').matches) { key = 'zoom'; if (this.hintT > 33) this.once('zoom'); }
     }
+    if (this.awayT > 2.5) { key = 'lost'; this.wasLost = true; } else if (this.wasLost) { this.wasLost = false; store.hints.lost = (h.lost || 0) + 1; save(); }
     this.ui.hint(key);
   }
 
@@ -432,6 +470,8 @@ export class Game {
     const g = this.land.goal, S = this.flock.sheep, mid = (k) => S.reduce((q, s) => q + s[k], 0) / S.length;
     const [mx, mz, off] = g.type === 'pen' ? [...g.gateMid, 3.2] : [mid('x'), Math.max(...S.map((s) => s.z)), 5], [ox, oz] = g.out || [0, 1];
     this.dog.go(mx + ox * off, mz + oz * off, false);
+    if (this.mate) this.mate.go(mx + ox * off + 2.2, mz + oz * off + 0.6, false);
+    if (this.mate) this.mate.gaze = { ...this.dog, up: 0.3 };
     store.done[level.id] = (store.done[level.id] || 0) + 1;
     save();
     this.world.buildings.closeGate();
@@ -451,23 +491,17 @@ export class Game {
     sky.follow(G.uFocus.value.x, F.y, G.uFocus.value.z, clamp(this.rig.dist * 1.25, 30, 66));
     // on phones the shadows are drawn anew every other frame
     this.tick = (this.tick || 0) + 1;
-    this.renderer.shadowMap.autoUpdate = this.quality > 1 || this.debug;
-    if (this.tick % 2) this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.shadowMap.autoUpdate = this.debug;
+    if (this.tick % Math.max(this.quality > 1 ? 1 : 2, this.ease.now[2]) === 0) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.world.scene, this.rig.cam);
   }
 
-  /** Trade resolution, then grass, for a steady frame rate. */
-  #adapt(dt) {
-    if (dt > 0.2) return;
-    this.fps = lerp(this.fps || dt, dt, 0.03);
-    this.adaptT = (this.adaptT || 0) + dt;
-    if (this.adaptT < 2.5) return;
-    this.adaptT = 0;
-    const s = this.scale;
-    if (this.fps > 1 / 42) {
-      if (s > 0.62) this.scale = Math.max(0.6, s * 0.88);
-      else if ((this.density ?? 1) > 0.35) { this.density = Math.max(0.3, (this.density ?? 1) - 0.25); this.world.ground.setDensity(this.density); }
-    } else if (this.fps < 1 / 57 && s < 1 && !this.settled) { this.scale = Math.min(1, s * 1.06); this.settled = (this.ups = (this.ups || 0) + 1) > 6; }
-    if (this.scale !== s) this.resize();
+  /** Resolution, grass and shadows follow what the device can do, see ease.js. */
+  #eased() {
+    const [scale, grass] = this.ease.now;
+    if (scale !== this.scale) { this.scale = scale; this.resize(); }
+    this.world?.ground.setDensity(grass);
+    store.ease = this.ease.step;
+    save();
   }
 }

@@ -1,4 +1,4 @@
-// The five places. Coordinates are metres, the camera looks towards -z (north).
+// The six places. Coordinates are metres, the camera looks towards -z (north).
 import { smooth, lerp, clamp, polyDist, spline } from '../core.js';
 import { fbm, ridged, noise2 } from '../world/land.js';
 
@@ -237,6 +237,62 @@ const strand = {
   life: { gulls: 12, crows: 0, larks: 1, seals: [[64, -18], [67, -14], [-62, -20], [60, -22]], waders: 14, boat: [70, -130], butterflies: 0 },
 };
 
+/** The big one: six cottages' worth of fields on a headland, and a second dog to help. */
+const ceann = {
+  id: 'ceann', seed: 97, yaw: 0, moods: ['sea', 'golden'], flock: 150, mate: [-30, 100],
+  coast: coastline([[-88, 420], [-92, 160], [-84, 100], [-90, 52], [-80, 12], [-72, -28], [-46, -58], [-28, -80], [-16, -122], [4, -146], [40, -150], [72, -134], [110, -152], [170, -230], [200, -420]], 1),
+  ground(x, z) {
+    let h = 19 + (fbm(x * 0.011 + 41, z * 0.011, 3) - 0.5) * 8 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 0.9;
+    h += smooth(-40, -120, z) * 3 - smooth(-20, -80, x) * 2 + smooth(82, 220, x) * (14 + 62 * ridged(x * 0.007 + 9, z * 0.007, 5));
+    h = cliff(this.coast(x, z), h, x, z);
+    const isle = (cx, cz, r, a) => a * smooth(r, r * 0.15, Math.hypot(x - cx, (z - cz) * 1.3) + rough(x, z) * 2);
+    h = Math.max(h, -7 + isle(-170, -330, 70, 26) + isle(-90, -390, 36, 14) + isle(-310, -100, 60, 20));
+    return Math.max(h, -8 + smooth(150, 480, x * 0.9 - z * 0.6 - 60) * 180 * ridged(x * 0.0045 + 11, z * 0.0045, 5) * smooth(90, 270, -z));
+  },
+  heather: (x, z) => smooth(74, 100, x) * 0.9 + smooth(-64, -82, x) * 0.6,
+  rivers: [{ width: 6.5, bank: 6, depth: 0.8, pts: [[210, -110], [150, -88], [104, -66], [84, -36], [71, -6], [58, 20], [45, 46], [26, 74], [8, 98], [-6, 124], [-26, 180], [-60, 330]] }],
+  paths: [
+    { pts: [[-38, 126], [-30, 104], [-22, 70], [-8, 36], [2, 8], [10, -24], [20, -56], [27, -82]] },
+    { pts: [[-76, 36], [-40, 24], [2, 8], [36, 0], [71, -7], [104, -16]], strength: 0.7 },
+    { pts: [[-26, 92], [14, 90], [44, 88], [74, 64]], strength: 0.5 },
+  ],
+  dirt: [{ x: 2, z: 8, r: 6, s: 0.55 }, { x: -52, z: 98, r: 7, s: 0.55 }, { x: 28, z: -80, r: 5, s: 0.5 }],
+  bridges: [{ x: 70.5, z: -5, yaw: -0.24, len: 12, width: 4.6 }, { x: 14, z: 90, yaw: 0, len: 13, width: 4.4 }],
+  walls: [
+    { pts: [[-17, 38], [-12, 22], [-38, 33], [-64, 41], [-68, 62], [-56, 82], [-34, 80], [-27, 64]] },
+    { pts: [[8, 27], [12, 14], [42, 9], [44, 22], [34, 44], [16, 64], [-3, 62], [0, 46]] },
+    { pts: [[-4, -14], [-8, -2], [-36, 12], [-61, 18], [-59, -6], [-42, -28], [-14, -42], [2, -34]] },
+    { pts: [[18, -22], [14, -6], [40, -12], [58, -16], [64, -34], [57, -54], [36, -60], [26, -47]] },
+    { pts: [[20, -84], [10, -96], [6, -114], [14, -130], [32, -137], [50, -130], [59, -113], [54, -95], [38, -84]] },
+  ],
+  houses: [
+    { x: -58, z: 100, yaw: 1.1, w: 4.8, d: 9.5, smoke: true, tone: 'heather' }, { x: -44, z: 112, yaw: 1.5, w: 4.6, d: 8.5, smoke: true, tone: 'heather' },
+    { x: 66, z: 84, yaw: 0.5, w: 4.6, d: 8.5, smoke: true, tone: 'heather' }, { x: 92, z: -40, yaw: -0.5, w: 4.4, d: 8, smoke: false, tone: 'heather' },
+  ],
+  goal: { type: 'zone', x: 32, z: -111, r: 23, gateMid: [29, -84], out: [-0.25, 0.97] },
+  stones: [{ x: -52, z: -44, n: 7, r: 5 }, { x: 88, z: 24, n: 9, r: 6.5 }], dolmens: [{ x: 82, z: 54, yaw: 0.7, s: 1.35 }, { x: -66, z: -20, yaw: 2, s: 0.9 }],
+  solids: [[82, 52, 2.7], [-66, -21.5, 1.9]],
+  trees: [
+    { type: 'oak', x: 36, z: -120, scale: 1.1 }, { type: 'thorn', x: -50, z: 56 }, { type: 'ash', x: 24, z: 52, scale: 0.95 }, { type: 'thorn', x: 48, z: -26 }, { type: 'thorn', x: -30, z: -2, scale: 0.9 },
+    { type: ['ash', 'thorn', 'birch'], x: 98, z: 80, rx: 20, rz: 30, n: 20 }, { type: 'thorn', x: 98, z: -80, rx: 20, rz: 30, n: 8 },
+  ],
+  rocks: [
+    { x: 92, z: -40, rx: 24, rz: 70, n: 44, size: [0.4, 1.8] }, { x: -10, z: 10, rx: 70, rz: 90, n: 20, size: [0.2, 0.6] },
+    { x: -36, z: 60, r: 1.9 }, { x: 36, z: -34, r: 2.1, sy: 1 }, { x: 88, z: 2, r: 2.4, sy: 1.1 }, { x: 46, z: 74, r: 1.8 }, { x: 4, z: -66, r: 2.2, sy: 1.1 }, { x: 6.8, z: -67.5, r: 1.4 }, { x: 46, z: -102, r: 1.7 },
+  ],
+  shrubs: [
+    { kind: 'heather', x: 92, z: -20, rx: 18, rz: 80, n: 74, scale: 1.15 }, { kind: 'gorse', x: 88, z: 10, rx: 16, rz: 80, n: 24 }, { kind: 'gorse', x: -80, z: 60, rx: 10, rz: 60, n: 20 }, { kind: 'heather', x: -76, z: 30, rx: 10, rz: 80, n: 34 },
+    { kind: 'heather', x: 40, z: 78, rx: 22, rz: 12, n: 18 }, { kind: 'gorse', x: 30, z: 98, rx: 14, rz: 10, n: 9 }, { kind: 'gorse', x: -34, z: -54, rx: 12, rz: 7, n: 9 }, { kind: 'heather', x: 5, z: -67, rx: 6, n: 9 },
+    { kind: 'heather', x: -36, z: 61, rx: 4, n: 5 }, { kind: 'heather', x: 36, z: -35, rx: 5, n: 7 }, { kind: 'gorse', x: 45, z: -103, rx: 5, n: 4 }, { kind: 'fern', x: 72, z: 50, rx: 14, rz: 40, n: 24 },
+  ],
+  keep: [[2, 8, 9], [-23, 50, 9], [4, 36, 9], [-2, -24, 9], [22, -34, 9], [29, -80, 9], [71, -5, 9], [14, 90, 9], [-30, 100, 8]],
+  bounds: box(-94, 104, -142, 114),
+  sheep: [{ x: -44, z: 58, n: 32, r: 14 }, { x: 22, z: 32, n: 34, r: 14 }, { x: -34, z: -8, n: 34, r: 15 }, { x: 42, z: -34, n: 30, r: 13 }, { x: 88, z: 40, n: 10, r: 7 }, { x: -10, z: 82, n: 5, r: 4 }, { x: 14, z: -70, n: 3, r: 3 }, { x: 94, z: -22, n: 2, r: 2 }],
+  dog: [-22, 104],
+  hares: [[54, 100], [2, -72], [-70, 30]],
+  life: { gulls: 16, crows: 5, larks: 2, swallows: 6, seeds: 36, puffins: 7, donkey: [60, 60], boat: [-150, -200], butterflies: 8, farmer: [-46, 98] },
+};
+
 const home = {
   id: 'home', seed: 71, yaw: 0, moods: ['sunset', 'dusk'], flock: 80,
   coast: coastline([[-76, 420], [-84, 160], [-88, 90], [-80, 44], [-68, 14], [-74, -14], [-108, -28], [-142, -44], [-150, -78], [-116, -108], [-66, -124], [-30, -142], [30, -150], [80, -176], [130, -260], [150, -420]], 1),
@@ -291,6 +347,6 @@ const home = {
   life: { gulls: 5, crows: 0, starlings: 420, swallows: 4, seeds: 36, boat: [-190, -60], butterflies: 0, farmer: [-12, -70], fox: [40, -96], donkey: [-34, 44] },
 };
 
-export const LEVELS = [meadow, cliffs, bridge, strand, home];
+export const LEVELS = [meadow, cliffs, bridge, strand, ceann, home];
 export const byId = (id) => LEVELS.find((l) => l.id === id);
 export { clamp };

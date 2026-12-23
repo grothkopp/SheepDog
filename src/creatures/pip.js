@@ -5,7 +5,7 @@ import { patch } from '../gfx/globals.js';
 import { rgb } from '../gfx/geo.js';
 import { lerp, damp, clamp, smooth, noise2, angleDelta } from '../core.js';
 
-const BLACK = '#1d1c20', WHITE = '#f3efe6';
+const COAL = '#1d1c20', WHITE = '#f3efe6';
 // name: [parent, pivot]
 const BONES = {
   body: [null, [0, 0.5, 0]],
@@ -24,7 +24,7 @@ const BONES = {
 };
 const NAMES = Object.keys(BONES), ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 
-function buildGeometry() {
+function buildGeometry(BLACK) {
   const B = (bone, a, b, ra, rb, col = BLACK, k = 0.05, extra = {}) => ({ a, b, ra, rb, bone: ID[bone], col, k, ...extra });
   const E = (bone, a, r, col = BLACK, k = 0.06, extra = {}) => ({ a, r, bone: ID[bone], col, k, ...extra });
   const prims = [
@@ -79,13 +79,13 @@ function buildGeometry() {
   return skinned(g);
 }
 
-let shape;
+const shapes = {};
 
 export class Pip {
-  constructor(sim) {
+  constructor(sim, coat = COAL) {
     this.sim = sim;
     this.group = new THREE.Group();
-    shape ||= buildGeometry();
+    const shape = (shapes[coat] ||= buildGeometry(coat));
     this.bones = {};
     const list = [];
     for (const n of NAMES) {
