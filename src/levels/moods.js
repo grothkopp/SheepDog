@@ -27,17 +27,17 @@ export const MOODS = {
   },
   golden: { // late sun over the strand
     az: 292, el: 19, sun: '#ffd49a', sunI: 3.3, sky: '#6d9cc0', horizon: '#f0d9b4', fog: '#cfc4ac', fogSun: '#ffdf9e',
-    dens: 0.0027, mistH: 4, mist: 0.4, hemi: '#bccfe0', hemiG: '#8a8a4a', hemiI: 1.05, exp: 1.0, sat: 1.15, warm: 0.35,
+    dens: 0.0020, mistH: 4, mist: 0.3, hemi: '#bccfe0', hemiG: '#8a8a4a', hemiI: 1.05, exp: 1.0, sat: 1.15, warm: 0.35,
     cloud: 0.4, shade: 0.3, sea: '#2d6f86', wind: 0.45, stars: 0,
   },
   sunset: {
     az: 298, el: 13, sun: '#ffbd7a', sunI: 3.7, sky: '#6d8fbd', horizon: '#fbd0a0', fog: '#d8b8a2', fogSun: '#ffca86',
-    dens: 0.0024, mistH: 5, mist: 0.5, hemi: '#b9c6e2', hemiG: '#8c8a50', hemiI: 1.35, exp: 1.08, sat: 1.14, warm: 0.35,
+    dens: 0.0018, mistH: 5, mist: 0.35, hemi: '#b9c6e2', hemiG: '#8c8a50', hemiI: 1.35, exp: 1.08, sat: 1.14, warm: 0.35,
     cloud: 0.45, shade: 0.2, sea: '#3b6580', wind: 0.35, stars: 0.05,
   },
   dusk: { // blue hour, warm windows
-    az: 303, el: 13, sun: '#f0a08c', sunI: 1.7, sky: '#3d5690', horizon: '#e8a99c', fog: '#8f96b4', fogSun: '#f2b096',
-    dens: 0.0028, mistH: 5, mist: 0.75, hemi: '#a3b4ea', hemiG: '#66754c', hemiI: 2.2, exp: 1.22, sat: 1.1, warm: 0.05,
+    az: 303, el: 13, sun: '#f4a88c', sunI: 2.1, sky: '#3d5690', horizon: '#e8a99c', fog: '#8f96b4', fogSun: '#f2b096',
+    dens: 0.0022, mistH: 5, mist: 0.5, hemi: '#a3b4ea', hemiG: '#66754c', hemiI: 2.2, exp: 1.22, sat: 1.1, warm: 0.05,
     cloud: 0.35, shade: 0.1, sea: '#38557a', wind: 0.25, stars: 0.6, night: 1,
   },
 };

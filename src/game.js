@@ -109,7 +109,7 @@ export class Game {
     this.played = 0;
     this.pilot = {};
     this.photoT = {};
-    this.shotCool = 4;
+    this.shotCool = 13;
   }
 
   async #swap(id, then) {
@@ -398,6 +398,8 @@ export class Game {
     if (a && dist < 20) this.world.sky.follow(a.x, a.y, a.z, 24);
     const hero = G.uHero.value.y; G.uHero.value.y = -999;
     this.ring.visible = false;
+    const fog = G.uFog.value.clone(); // a clearer view for the picture
+    if (a && dist < 20) { G.uFog.value.x *= 0.5; G.uFog.value.z *= 0.2; }
     r.setViewport(0, 0, (W * k) / pr, (H * k) / pr);
     r.setScissor(0, 0, (W * k) / pr, (H * k) / pr);
     r.setScissorTest(true);
@@ -409,6 +411,7 @@ export class Game {
     r.setViewport(0, 0, innerWidth, innerHeight);
     G.uFocus.value.copy(keep);
     G.uHero.value.y = hero;
+    G.uFog.value.copy(fog);
     const src = c.toDataURL('image/jpeg', 0.82);
     store.photos[kind] = { src, at: this.world.level.id };
     save();
