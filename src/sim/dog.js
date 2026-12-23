@@ -60,7 +60,7 @@ export class Dog {
       if (into < 0) {
         dx -= o.gx * into * k; dz -= o.gz * into * k;
         // head-on: choose a side, otherwise it would stand and push
-        if (into < -0.9) { const s = this.side || (this.side = Math.random() < 0.5 ? -1 : 1); dx += -o.gz * s * k * 0.8; dz += o.gx * s * k * 0.8; }
+        if (into < -0.9) { const s = this.side || (this.side = Math.sin(this.x * 91 + this.z * 37) < 0 ? -1 : 1); dx += -o.gz * s * k * 0.8; dz += o.gx * s * k * 0.8; }
       }
       const l = Math.hypot(dx, dz);
       if (l > 0.01) { dx /= Math.max(l, 0.35); dz /= Math.max(l, 0.35); }
@@ -81,8 +81,8 @@ export class Dog {
 
     for (let k = 0; k < 2; k++) {
       Land.field(land.dogField, this.x, this.z, o);
-      if (o.d >= 0.45) break;
-      this.x += o.gx * (0.45 - o.d); this.z += o.gz * (0.45 - o.d);
+      if (o.d >= 0.34) break;
+      this.x += o.gx * (0.34 - o.d); this.z += o.gz * (0.34 - o.d);
     }
 
     // over walls and fences in one clean leap

@@ -12,7 +12,7 @@ const DT = 1 / 30;
 for (const level of LEVELS) {
   if (process.env.LEVEL && process.env.LEVEL !== level.id) continue;
   test(`${level.id} can be finished`, () => {
-    const land = new Land(level), flock = new Flock(land, 5), dog = new Dog(land, ...level.dog), mem = {}, o = {};
+    const land = new Land(level), flock = new Flock(land, Number(process.env.SEED || 5)), dog = new Dog(land, ...level.dog), mem = {}, o = {};
     assert.equal(flock.sheep.length, level.sheep.reduce((a, g) => a + g.n, 0));
     let t = 0;
     for (; t < 900 && !flock.allHome; t += DT) {

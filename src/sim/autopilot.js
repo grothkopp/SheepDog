@@ -44,7 +44,7 @@ export function autopilot(dog, flock, land, mem = {}) {
   // nobody moving? step closer, as anyone would
   if (!mem.at || Math.hypot(tgt.x - mem.at.x, tgt.z - mem.at.z) > 2) mem.at = { x: tgt.x, z: tgt.z, n: 0 };
   mem.at.n++;
-  const back = (Math.min(tgt.r, 13) + (behind ? 0.5 : 5)) * (behind ? Math.max(0.1, 1 - Math.max(0, mem.at.n - 90) / 200) : 1);
+  const back = (Math.min(tgt.r, 13) + (behind ? 0.5 : 5)) * (behind ? Math.max(0.35, 1 - Math.max(0, mem.at.n - 90) / 200) : 1);
   dog.go(tgt.x - (dx / l) * back, tgt.z - (dz / l) * back, true);
   return undefined;
 }

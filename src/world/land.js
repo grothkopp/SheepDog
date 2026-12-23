@@ -299,7 +299,7 @@ export class Land {
       while (n < r.n && tries-- > 0) {
         const a = rng() * TAU, q = Math.sqrt(rng());
         const x = r.x + Math.cos(a) * q * r.rx, z = r.z + Math.sin(a) * q * (r.rz ?? r.rx);
-        if (!this.free(x, z, 0.5)) continue;
+        if (!this.free(x, z, 0.5, { wall: 2.2 })) continue; // no narrow gaps along walls
         this.rocks.push({ x, z, y: this.height(x, z), r: rng.range(...(r.size || [0.25, 0.9])), sy: rng.range(0.55, 0.95), rot: rng() * TAU, v: rng.int(0, 3) });
         n++;
       }
@@ -395,7 +395,8 @@ export class Land {
     for (const r of this.rocks) {
       if (r.r < 0.32) continue;
       circle(S, r.x, r.z, r.r * 0.85);
-      if (r.r > 0.6) circle(D, r.x, r.z, r.r * 0.75);
+      if (r.wet) circle(J, r.x, r.z, r.r * 0.5); // Pip hops over stones in the stream
+      else if (r.r > 0.6) circle(D, r.x, r.z, r.r * 0.75);
     }
     for (const s of this.shrubs) if (s.kind === 'gorse') circle(S, s.x, s.z, s.scale * 0.75);
     for (const p of lv.solids || []) { circle(S, p[0], p[1], p[2]); circle(D, p[0], p[1], p[2]); }
@@ -406,6 +407,21 @@ export class Land {
       seg(D, ...A, ...B, r + 0.2);
     }
     this.#flow();
+    // nooks between boulders that no sheep could leave again count as solid
+    const nook = new Uint8Array(n);
+    let any = false;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = j * N + i;
+      if (S[k] < 0.4 || sheepMask[k]) continue;
+      if (this.flow[Math.floor((j * NAV_CELL)) * this.flowN + Math.floor(i * NAV_CELL)] !== Infinity || this.#nearWay(i * NAV_CELL, j * NAV_CELL)) continue;
+      nook[k] = 1; any = true;
+    }
+    if (any) { const E = edt(nook, N); for (let k = 0; k < n; k++) if (E[k] < S[k]) S[k] = E[k]; }
+  }
+  #nearWay(x, z) {
+    const N = this.flowN, i = Math.floor(x), j = Math.floor(z);
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (this.flow[clamp(j + b, 0, N - 1) * N + clamp(i + a, 0, N - 1)] !== Infinity) return true;
+    return false;
   }
 
   #navCells(x0, x1, z0, z1, fn) {

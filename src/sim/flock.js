@@ -187,7 +187,9 @@ export class Flock {
         const f = clamp(Math.max(threat * 1.9, s.stress * 0.75));
         tx = fx * f; tz = fz * f;
         // together
-        const c = 0.5 * smooth(1.6, 8, hd) * (near < 2 ? 1.25 : 1);
+        s.eye = (s.eye ?? rng.range(0, 0.5)) - dt;
+        if (s.eye <= 0) { s.eye = 0.5; s.cut = this.#walled(s.x, s.z, mx, mz); }
+        const c = 0.5 * smooth(1.6, 8, hd) * (near < 2 ? 1.25 : 1) * (s.cut ? 0.12 : 1); // company behind a wall is no company
         tx += (hx / hd) * c; tz += (hz / hd) * c;
         if (aw) {
           const al = Math.hypot(ax, az) / aw;
@@ -196,9 +198,18 @@ export class Flock {
         // a light sense of the way: only helps when they already head roughly there
         if (!s.home && land.goalDir(s.x, s.z, dir)) {
           const l = Math.hypot(tx, tz) || 1, dot = (tx * dir.x + tz * dir.z) / l;
-          const dg = land.goalDist(s.x, s.z), close = smooth(30, 8, dg - (goal.r || 9));
+          const dg = land.goalDist(s.x, s.z), close = Math.max(smooth(30, 8, dg - (goal.r || 9)), this.#funnel(s));
           const g = smooth(-0.35, 0.7, dot) * (0.34 + 0.75 * close) + close * 0.25 * clamp(s.stress * 2);
           tx += dir.x * g; tz += dir.z * g;
+        }
+        // cornered against a bank or a wall: after a moment it breaks out past the dog
+        if (dd > 13 || !s.at || Math.hypot(s.x - s.at.x, s.z - s.at.z) > 0.9) { s.at = { x: s.x, z: s.z }; s.stuck = 0; } else s.stuck += dt;
+        if (s.stuck > 2.2 && !(s.bolt > 0)) { s.bolts = (s.bolts || 0) + 1; s.bolt = s.bolts % 2 ? 1.6 : 2.6; s.stuck = 0; }
+        if (s.bolt > 0) {
+          s.bolt -= dt;
+          const way = !s.home && land.goalDir(s.x, s.z, dir), out = s.bolts % 2 ? 0.5 : 1.3, on = s.bolts % 2 ? 1.1 : 0.25; // first along the way, then simply into the open
+          tx = gx * out + (way ? dir.x : hx / hd) * on; tz = gz * out + (way ? dir.z : hz / hd) * on;
+          s.stress = Math.max(s.stress, 0.3);
         }
         speed = s.stress < 0.45 ? lerp(TUNE.walk * 0.55, TUNE.trot, s.stress / 0.45) : lerp(TUNE.trot, TUNE.run, (s.stress - 0.45) / 0.55);
         speed *= s.pace * (1 + s.startle * 0.25);
@@ -297,6 +308,19 @@ export class Flock {
     this.home = homeCount;
   }
 
+  #walled(ax, az, bx, bz) {
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.8), o = this._w || (this._w = {});
+    for (let i = 1; i < n; i++) if (Land.field(this.land.sheepField, ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, o).d < 0.15) return true;
+    return false;
+  }
+
+  /** Bridges draw sheep in like the gate does: once at the bridgehead, they know where to go. */
+  #funnel(s) {
+    let k = 0;
+    for (const b of this.land.bridges) k = Math.max(k, smooth(b.len / 2 + 11, b.len / 2 + 3, Math.hypot(s.x - b.x, s.z - b.z)));
+    return k;
+  }
+
   #contain(s, o) {
     const land = this.land, g = land.goal;
     if (s.home) {
@@ -314,9 +338,9 @@ export class Flock {
     }
     for (let k = 0; k < 2; k++) {
       Land.field(land.sheepField, s.x, s.z, o);
-      if (o.d >= 0.5) break;
-      s.x += o.gx * (0.5 - o.d);
-      s.z += o.gz * (0.5 - o.d);
+      if (o.d >= 0.36) break;
+      s.x += o.gx * (0.36 - o.d);
+      s.z += o.gz * (0.36 - o.d);
       const into = s.vx * o.gx + s.vz * o.gz;
       if (into < 0) { s.vx -= o.gx * into; s.vz -= o.gz * into; }
     }
