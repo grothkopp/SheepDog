@@ -7,7 +7,7 @@ import { paintMaterial } from '../world/buildings.js';
 import { Land } from '../world/land.js';
 import { Herd, RIGS } from './herd.js';
 import * as Bodies from './bodies.js';
-import { Birds, LOOKS, soar, updateSoar, Peckers, Murmuration } from './birds.js';
+import { Birds, LOOKS, soar, updateSoar, Peckers, Swallows, Murmuration } from './birds.js';
 import { makeRng, TAU, lerp, clamp, damp, angleDelta, smooth } from '../core.js';
 
 const agent = (x, z, o = {}) => ({ x, y: 0, z, heading: 0, phase: 0, speed: 0, graze: 0, lie: 0, size: 1, hop: 0, look: 1, tint: [1, 1, 1, 0], ...o });
@@ -67,6 +67,7 @@ export class Life {
       flyers('crow', this.crows.agents);
       note('crow', this.crows.agents[0]);
     }
+    if (L.swallows) { this.swallows = new Swallows(L.swallows, land, level.seed); flyers('swallow', this.swallows.agents); }
     if (L.waders) {
       const pts = [];
       for (let k = 0; k < 4000 && pts.length < 6; k++) { const x = r.range(-60, 60), z = r.range(-60, 24), h = land.height(x, z); if (h > 0.05 && h < 0.4 && pts.every((p) => Math.hypot(p[0] - x, p[1] - z) > 18)) pts.push([x, z]); }
@@ -80,6 +81,7 @@ export class Life {
     }
     if (L.boat) { this.boat = this.#hooker(); this.boat.position.set(L.boat[0], 0, L.boat[1]); this.group.add(this.boat); note('hooker', this.boat.position); }
     if (L.butterflies) this.#butterflies(L.butterflies);
+    if (L.seeds) this.#seeds(L.seeds);
     this.#rain();
     this.time = 0;
   }
@@ -133,6 +135,40 @@ export class Life {
     mesh.frustumCulled = false;
     this.group.add(mesh);
     this.flutter = mesh;
+  }
+
+  /** Dandelion clocks sailing by on the wind. */
+  #seeds(n) {
+    const g = new THREE.InstancedBufferGeometry(), r = this.r;
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.setAttribute('aOff', new THREE.InstancedBufferAttribute(new Float32Array(n * 3).map(() => r()), 3));
+    g.instanceCount = n;
+    const m = new THREE.ShaderMaterial({
+      uniforms: shared({ tHeight: this.world.ground.uniforms.tHeight }), transparent: true, depthWrite: false, defines: { USE_FOG: 1 },
+      vertexShader: `${FOG_VERTEX_PARS}
+        attribute vec3 aOff; uniform sampler2D tHeight; varying vec2 vP; varying float vA;
+        void main(){
+          float S = 56.0, t = uWindT;
+          vec2 b = aOff.xy + uWind.xy*t*(0.035 + 0.02*aOff.z) + 0.02*vec2(sin(t*0.9 + aOff.z*40.0), cos(t*0.7 + aOff.x*40.0));
+          vec2 q = fract(b - uFocus.xz/S + 0.5) - 0.5, gp = uFocus.xz + q*S;
+          float y = textureLod(tHeight, gp/384.0 + 0.5, 0.0).r + 0.6 + 2.8*(0.5 + 0.5*sin(t*0.35 + aOff.z*50.0))*fract(aOff.z*7.0 + 0.2);
+          vWPos = vec3(gp.x, y, gp.y); vP = position.xy;
+          vA = smoothstep(0.5, 0.38, max(abs(q.x), abs(q.y)));
+          vec4 mv = viewMatrix*vec4(vWPos, 1.0); mv.xy += position.xy*(0.055 + 0.04*aOff.z); gl_Position = projectionMatrix*mv; }`,
+      fragmentShader: `#include <common>
+        ${FOG_FRAGMENT_PARS}
+        varying vec2 vP; varying float vA;
+        void main(){ float d = length(vP), a = atan(vP.y, vP.x);
+          float k = smoothstep(1.0, 0.75, d)*(0.35 + 0.65*step(0.2, sin(a*9.0)))*smoothstep(0.1, 0.5, d) + smoothstep(0.3, 0.1, d);
+          gl_FragColor = vec4(mix(vec3(0.95, 0.95, 0.9)*(0.55 + 0.4*uSunCol), uFogCol, 0.15), k*vA*0.75);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.seeds = new THREE.Mesh(g, m);
+    this.seeds.frustumCulled = false;
+    this.seeds.renderOrder = 7;
+    this.group.add(this.seeds);
   }
 
   #rain() {
@@ -218,9 +254,18 @@ export class Life {
     for (const g of this.gulls || []) { updateSoar(g, dt, this.time); g.floor = lerp(g.floor ?? 0, Math.max(0, land.height(g.x, g.z) + 6 - g.y), damp(2, dt)); g.y += g.floor; }
     for (const p of [this.crows, this.waders]) if (p) { p.update(dt, dog, flock); if (p.took) this.sounds.push({ type: 'flutter', a: p.agents[0], crow: p === this.crows }); }
     if (this.murmur) this.murmur.uniforms.uOn.value = smooth(0.35, 0.75, this.world.mood);
-    if (this.boat) { const b = this.boat; b.position.x += dt * 0.55; if (b.position.x > 170) b.position.x = -260; b.rotation.set(Math.sin(this.time * 0.7) * 0.05 + 0.1, 0, Math.sin(this.time * 0.9) * 0.035); b.position.y = Math.sin(this.time * 0.8) * 0.12 - 0.15; }
+    if (this.boat) { const b = this.boat, c = this.world.level.coast;
+      // tacks up and down the bay, well clear of the rocks
+      const way = (this.tack ??= 1), nx = b.position.x + way * 30;
+      if (Math.abs(nx) > 270 || (c && c(nx, b.position.z) > -14)) this.tack = -way;
+      this.course = lerp(this.course ?? 0, this.tack > 0 ? 0 : Math.PI, damp(0.16, dt));
+      b.position.x += Math.cos(this.course) * dt * 0.8; b.position.z -= Math.sin(this.course) * dt * 0.8 * this.tack;
+      b.rotation.set(Math.sin(this.time * 0.7) * 0.05 + 0.1, this.course, Math.sin(this.time * 0.9) * 0.035); b.position.y = Math.sin(this.time * 0.8) * 0.12 - 0.15; }
     if (this.rain) { const v = this.world.sky.now.rain; this.rainU.uRain.value = v; this.rain.visible = v > 0.02; }
-    if (this.flutter) this.flutter.visible = this.world.sky.now.rain < 0.3;
+    const dry = this.world.sky.now.rain < 0.3;
+    if (this.flutter) this.flutter.visible = dry;
+    if (this.seeds) this.seeds.visible = dry;
+    if (this.swallows) this.swallows.update(dt, flock, this.time);
     for (const h of this.herds) h.update();
     for (const b of this.birds) b.sync();
     void finished; void G;

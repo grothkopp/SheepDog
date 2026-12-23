@@ -99,13 +99,14 @@ export class Herd {
     this.update();
   }
 
-  /** With a camera, animals out of view (and too far out to cast a shadow into it) are left out. */
-  update(cam) {
+  /** With a camera, animals out of view (and too far out to cast a shadow into it) are left out; so are those outside from…to metres. */
+  update(cam, from = 0, to = Infinity) {
     const { pos, act, misc, tint } = this;
     if (cam) frustum.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     let i = 0;
     for (const a of this.agents) {
       if (cam && !frustum.intersectsSphere(ball.set(centre.set(a.x, a.y, a.z), 7))) continue;
+      if (cam) { const d = centre.distanceTo(cam.position); if (d < from || d >= to) continue; }
       tint.setXYZW(i, ...(a.tint || WHITE));
       pos.setXYZW(i, a.x, a.y, a.z, a.heading);
       act.setXYZW(i, a.phase || 0, Math.min(1, (a.speed || 0) / this.top), a.graze || 0, a.lie || 0);

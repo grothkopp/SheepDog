@@ -19,10 +19,10 @@ function stoneMaterials() {
       fColor: /* glsl */ `
         vec3 q = vWPos;
         float a = texture2D(uNoise, q.xz*0.11 + q.y*0.13).r, b = texture2D(uNoise, vec2(q.x+q.z, q.y*1.7)*0.21).g, c = texture2D(uNoise, q.xz*0.5 + q.y*0.4).b;
-        vec3 col = mix(${glsl('#5b605c')}, ${glsl('#a09f92')}, a*0.6 + b*0.5) * (0.72 + 0.5*c);
+        vec3 col = mix(${glsl('#434a48')}, ${glsl('#8f9086')}, a*0.6 + b*0.5) * (0.62 + 0.6*c);
         // pale lichen, and moss wherever rain can sit
         col = mix(col, ${glsl('#c5c6a8')}, smoothstep(0.68, 0.78, c)*0.45);
-        float moss = smoothstep(0.25, 0.8, vWN.y + (b-0.5)*0.9 + (a-0.5)*0.8);
+        float moss = smoothstep(0.15, 0.62, vWN.y + (b-0.5)*0.9 + (a-0.5)*0.8);
         col = mix(col, mix(${glsl('#466a22')}, ${glsl('#7f9a37')}, c), moss*0.85);
         diffuseColor.rgb = col*(1.0 - uWet*0.15);`,
     }),
@@ -34,7 +34,7 @@ function stoneMaterials() {
         vec3 q = vWPos;
         float a = texture2D(uNoise, q.xz*0.16 + q.y*0.3).g, c = texture2D(uNoise, q.xz*0.7 + q.y*0.9).b;
         diffuseColor.rgb *= 0.66 + 0.6*c;
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(${glsl('#4b6a26')}, ${glsl('#8b9d44')}, c), smoothstep(0.35, 0.95, vWN.y*0.62 + a*0.75)*0.62);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(${glsl('#4b6a26')}, ${glsl('#8b9d44')}, c), smoothstep(0.25, 0.85, vWN.y*0.62 + a*0.75)*0.75);
         diffuseColor.rgb *= 1.0 - uWet*0.15;`,
     }),
   };
@@ -70,18 +70,25 @@ export function makeRock(seed, detail = 3) {
   return out;
 }
 
-const geos = () => (rockGeos ||= [2, 3].flatMap((d) => [1, 2, 3, 4].map((s) => makeRock(s * 13, d)))); // small ones first, then finer big ones
+const geos = () => (rockGeos ||= [1, 2, 3].flatMap((d) => [1, 2, 3, 4].map((s) => makeRock(s * 13, d)))); // pebbles, stones, boulders
 
 function wallStone() {
   if (stoneGeo) return stoneGeo;
   const b = new Builder(), rng = makeRng(3), c = {};
   const m = (p) => {
     const k = p.join();
-    c[k] ||= p.map((v) => v * rng.range(0.78, 1.05) + rng.range(-0.05, 0.05));
+    c[k] ||= p.map((v) => v * rng.range(0.66, 1.06) + rng.range(-0.07, 0.07));
     return c[k];
   };
   b.box(-0.5, -0.5, -0.5, 0.5, 0.5, 0.5, [1, 1, 1], m);
-  return (stoneGeo = b.build());
+  stoneGeo = b.build();
+  // light it as if the edges were worn round
+  const P = stoneGeo.attributes.position, N = stoneGeo.attributes.normal, p = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    n.fromBufferAttribute(N, i).addScaledVector(p.fromBufferAttribute(P, i).normalize(), 0.9).normalize();
+    N.setXYZ(i, n.x, n.y, n.z);
+  }
+  return stoneGeo;
 }
 
 const TONES = ['#8f9189', '#7b7d77', '#a19d8e', '#6d706c', '#96907f'].map((h) => rgb(h));
@@ -98,12 +105,12 @@ export function wallStones(pts, heightAt, rng, { h = 0.95, w = 0.62, cope = true
         const q = rng.range(-0.16, 0.16), taper = 1 - k * 0.12;
         const ch = hh / 3;
         ms.push(trs(x + Math.cos(yaw) * (q + (k % 2) * 0.24), y + ch * (k + 0.42), z - Math.sin(yaw) * (q + (k % 2) * 0.24),
-          rng.range(-0.1, 0.1), yaw + rng.range(-0.12, 0.12), rng.range(-0.1, 0.1), rng.range(0.48, 0.66), ch * rng.range(1.05, 1.35), w * taper * rng.range(0.95, 1.12)));
-        const c = rng.pick(TONES), s = rng.range(0.8, 1.1) * (0.72 + k * 0.12);
+          rng.range(-0.14, 0.14) + (rng() < 0.5 ? Math.PI : 0), yaw + rng.range(-0.18, 0.18), rng.range(-0.16, 0.16), rng.range(0.5, 0.78), ch * rng.range(1.05, 1.5), w * taper * rng.range(0.95, 1.12)));
+        const c = rng.pick(TONES), s = rng.range(0.62, 1.12) * (0.66 + k * 0.15);
         cols.push(c.map((v) => v * s));
       }
       if (cope) for (const o of [0, 0.25]) { // upright copes leaning on each other
-        ms.push(trs(x + Math.cos(yaw) * o, y + hh + 0.08, z - Math.sin(yaw) * o, rng.range(-0.08, 0.08), yaw, 0.32 + rng.range(-0.16, 0.16), rng.range(0.14, 0.24), rng.range(0.34, 0.5), w * rng.range(0.72, 0.95)));
+        ms.push(trs(x + Math.cos(yaw) * o, y + hh + 0.08, z - Math.sin(yaw) * o, rng.range(-0.08, 0.08), yaw, 0.3 + rng.range(-0.34, 0.34), rng.range(0.16, 0.3), rng.range(0.26, 0.5), w * rng.range(0.72, 0.95)));
         const c = rng.pick(TONES), s = rng.range(0.95, 1.2);
         cols.push(c.map((v) => v * s));
       }
@@ -127,23 +134,23 @@ export function wallMesh([ms, cols]) {
 export class Stones {
   constructor(land) {
     this.group = new THREE.Group();
-    const M = stoneMaterials(), rng = makeRng(31), sets = Array.from({ length: 8 }, () => []);
+    const M = stoneMaterials(), rng = makeRng(31), sets = Array.from({ length: 12 }, () => []);
     const put = (v, ...a) => sets[v].push(trs(...a));
     const near = new Map(); // small stones go in 70 m tiles, two shapes each
     for (const r of land.rocks) {
       const big = r.r > 1.3, tile = big ? -1 : (Math.floor(r.x / 70) + 9) * 20 + Math.floor(r.z / 70) + 9;
-      const v = big ? (r.v ?? 0) + 4 : (tile + (r.v ?? 0) % 2) % 4, m = trs( r.x, r.y + r.r * (r.wet ? 0.1 : 0.16), r.z, rng.range(-0.15, 0.15), r.rot, rng.range(-0.15, 0.15), r.r * 1.05, r.r * r.sy, r.r * rng.range(0.85, 1.15));
-      if (big) sets[v].push(m); else { const k = tile * 4 + v; if (!near.has(k)) near.set(k, [v, []]); near.get(k)[1].push(m); }
+      const v = big ? (r.v ?? 0) + 8 : (tile + (r.v ?? 0) % 2) % 4 + (r.r > 0.62 ? 4 : 0), m = trs( r.x, r.y + r.r * (r.wet ? 0.1 : 0.16), r.z, rng.range(-0.15, 0.15), r.rot, rng.range(-0.15, 0.15), r.r * 1.05, r.r * r.sy, r.r * rng.range(0.85, 1.15));
+      if (big) sets[v].push(m); else { const k = tile * 12 + v; if (!near.has(k)) near.set(k, [v, []]); near.get(k)[1].push(m); }
     }
     for (const s of land.level.stones || []) {
       for (let i = 0; i < s.n; i++) { // stone circle, one of them fallen
         const a = (i / s.n) * TAU + 0.3, x = s.x + Math.cos(a) * s.r, z = s.z + Math.sin(a) * s.r, h = rng.range(1.0, 1.7), down = s.n > 4 && i === 2;
-        put((i % 4) + 4, x, land.height(x, z) + (down ? 0.2 : h * 0.72), z, down ? 1.5 : rng.range(-0.1, 0.1), -a, rng.range(-0.12, 0.12), 0.52, h, 0.34);
+        put((i % 4) + 8, x, land.height(x, z) + (down ? 0.2 : h * 0.72), z, down ? 1.5 : rng.range(-0.1, 0.1), -a, rng.range(-0.12, 0.12), 0.52, h, 0.34);
       }
     }
     for (const d of land.level.dolmens || []) {
       const y = land.height(d.x, d.z), s = d.s, c = Math.cos(d.yaw), n = Math.sin(d.yaw);
-      const P = (v, px, py, pz, rx, ry, rz, sx, sy, sz) => put(v + 4, d.x + (px * c + pz * n) * s, y + py * s, d.z + (-px * n + pz * c) * s, rx, d.yaw + ry, rz, sx * s, sy * s, sz * s);
+      const P = (v, px, py, pz, rx, ry, rz, sx, sy, sz) => put(v + 8, d.x + (px * c + pz * n) * s, y + py * s, d.z + (-px * n + pz * c) * s, rx, d.yaw + ry, rz, sx * s, sy * s, sz * s);
       P(0, -1.5, 0.8, 0.2, 0, 0.3, 0.12, 0.5, 1.25, 0.8);
       P(1, 1.5, 0.85, 0.1, 0, -0.2, -0.12, 0.5, 1.35, 0.85);
       P(2, 0, 0.7, -1.4, 0.1, 0, 0, 1.4, 1.1, 0.45);

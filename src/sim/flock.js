@@ -124,6 +124,7 @@ export class Flock {
     const press = dog.pressure, reach = 5 + 11 * press;
     const o = this._o || (this._o = {}), dir = this._d || (this._d = {});
     let homeCount = 0;
+    this.peace = press > 0.2 ? 0 : (this.peace || 0) + dt; // how long the dog has left them alone
 
     for (let i = 0; i < n; i++) {
       const s = S[i];
@@ -228,7 +229,7 @@ export class Flock {
             if (ed > 7) { s.wx = s.wx * 0.5 + ex / ed; s.wz = s.wz * 0.5 + ez / ed; }
             s.amble = rng.range(1.2, 3.4);
             s.lieWish = 0;
-          } else if (roll < 0.62 && s.home) s.lieWish = 1;
+          } else if (roll < 0.62 && (s.home || this.peace > 25)) s.lieWish = 1;
           else if (roll > 0.88) s.look = 1; // head up, chewing
           s.timer = rng.range(2.5, 9) * (s.lieWish ? 3 : 1);
         }
@@ -246,6 +247,8 @@ export class Flock {
           const ex = goal.x - s.x, ez = goal.z - s.z, ed = Math.hypot(ex, ez), R = goal.r ? goal.r * 0.7 : Math.min(goal.w, goal.d) * 0.36;
           if (ed > R) { tx = ex / ed; tz = ez / ed; speed = 0.9; s.lieWish = 0; }
         }
+        // heads go up when the dog walks by: seen, not yet worried
+        if (press > 0.25 && dd < 20 && rng() < dt * 1.4 * (s.bold < 1 ? 1.5 : 0.8)) { s.look = 1; if (s.lieWish && dd < 13) s.lieWish = 0; }
         s.look = Math.max(0, s.look - dt * 0.28);
         s.graze = lerp(s.graze, speed > 0.6 || s.look > 0.25 ? 0 : 1, damp(1.7, dt));
       }

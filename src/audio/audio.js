@@ -142,6 +142,18 @@ export class Audio {
     br.start(t, rnd() * 4); br.stop(t + d + 0.05);
   }
 
+  /** The old ewe that leads the others wears a small bell. */
+  bell(s, k) {
+    const t = this.ctx.currentTime, out = this.#at(s.x, s.z, 0.07 * k, { ref: 26, wet: 0.5 });
+    const f = 742 * (1 + (rnd() - 0.5) * 0.006);
+    for (const [r, g, d] of [[1, 1, 0.5], [1.51, 0.5, 0.32], [2.36, 0.42, 0.22], [3.9, 0.2, 0.09]]) {
+      const o = this.ctx.createOscillator(), e = this.ctx.createGain();
+      o.frequency.value = f * r;
+      e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g * 0.5, t + 0.003); e.gain.exponentialRampToValueAtTime(0.0005, t + d);
+      o.connect(e).connect(out); o.start(t); o.stop(t + d + 0.02);
+    }
+  }
+
   bark(dog, soft = false) {
     if (!this.ready) return;
     const c = this.ctx, n = soft ? 1 : 2;
@@ -389,6 +401,13 @@ export class Audio {
       const near = flock.sheep.filter((q) => Math.hypot(q.x - focus.x, q.z - focus.z) < 48), q = near.length && rnd.pick(near);
       if (q) { this.baa(q, busy ? 0.9 : 0.7); q.look = 1; if (q.lamb && q.mother && rnd() < 0.7) setTimeout(() => this.baa(q.mother, 0.7), 900); }
     }
+    // grass being cropped, close by, when nobody is in a hurry
+    if (every('crop', 0.16, busy ? 1.4 : 0.55)) {
+      const q = rnd.pick(flock.sheep), d = Math.hypot(q.x - focus.x, q.z - focus.z);
+      if (d < 26 && q.graze > 0.7 && !(q.lie > 0.5)) for (let i = 0; i < 2; i++) this.#puff(this.#at(q.x, q.z, 0.055, { wet: 0.05 }), now + i * (0.09 + rnd() * 0.05), 0.045 + rnd() * 0.03, 1900 + rnd() * 1700, 1.1, 0.5);
+    }
+    const ewe = flock.sheep[0];
+    if (ewe.speed > 0.25 && every('bell', ewe.speed > 1.5 ? 0.24 : 0.5, ewe.speed > 1.5 ? 0.7 : 1.9)) this.bell(ewe, 0.5 + rnd() * 0.5);
     // strays call now and then, so ears can find them too
     const lost = flock.strays;
     if (playing && lost.length && every('stray', 7, 15)) { const q = rnd.pick(lost); this.baa(q, 1.6, 0.95); q.look = 1; }

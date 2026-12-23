@@ -208,13 +208,14 @@ export class Land {
     };
     for (const p of this.paths) {
       p.pts.forEach(([px, pz], i) => {
-        const near = p.pts.slice(Math.max(0, i - 2), i + 3);
+        const near = p.pts.slice(Math.max(0, i - 2), i + 3), first = p.pts[0], last = p.pts[p.pts.length - 1];
         wear(px, pz, 3.4, (x, z) => {
           polyDist(near, x, z, o);
+          const end = smooth(1, 7, Math.min(Math.hypot(x - first[0], z - first[1]), Math.hypot(x - last[0], z - last[1])));
           const fray = noise2(x * 0.35, z * 0.35), gone = smooth(0.18, 0.5, noise2(x * 0.09 + 7, z * 0.09));
-          if (p.ruts === false) return p.strength * smooth(0.9 + fray, 0.2, o.d) * gone;
+          if (p.ruts === false) return p.strength * smooth(0.9 + fray, 0.2, o.d) * gone * end;
           const rut = smooth(0.62 + fray * 0.3, 0.1, Math.abs(o.d - 1.05));
-          return p.strength * (rut * (0.55 + 0.45 * gone) + smooth(1.9, 0.6, o.d) * 0.22 * gone);
+          return end * p.strength * (rut * (0.55 + 0.45 * gone) + smooth(1.9, 0.6, o.d) * 0.22 * gone);
         });
       });
     }
@@ -245,6 +246,28 @@ export class Land {
     }
   }
 
+  /** Fine map for the shaders: r worn earth, g contact shade at the foot of things, b stones in the water. */
+  near() {
+    const N = DIRT_N, q = N / SIZE, out = new Uint8Array(N * N * 4);
+    for (let k = 0; k < N * N; k++) out[k * 4] = this.D[k];
+    const disc = (x, z, r, soft, c, v) => {
+      const R = r + soft, i0 = Math.max(0, Math.floor((x - R + HALF) * q)), i1 = Math.min(N - 1, Math.ceil((x + R + HALF) * q));
+      const j0 = Math.max(0, Math.floor((z - R + HALF) * q)), j1 = Math.min(N - 1, Math.ceil((z + R + HALF) * q));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot((i + 0.5) / q - HALF - x, (j + 0.5) / q - HALF - z), w = 255 * v * smooth(R, r * 0.8, d), k = (j * N + i) * 4 + c;
+        if (w > out[k]) out[k] = w;
+      }
+    };
+    for (const r of this.rocks) { disc(r.x, r.z, r.r, 0.5 + r.r * 0.35, 1, 0.85); if (r.wet) for (let k = 0; k < 5; k++) disc(r.x + r.fx * r.r * k * 0.75, r.z + r.fz * r.r * k * 0.75, r.r * (0.9 - k * 0.1), 0.55 + k * 0.12, 2, 1 - k * 0.19); } // with a wake
+    for (const s of this.shrubs) if (s.kind === 'gorse' || s.kind === 'heather') disc(s.x, s.z, s.scale * 0.8, 0.8, 1, 0.75);
+    for (const t of this.trees) disc(t.x, t.z, t.scale * 0.6, 1.6, 1, 0.7);
+    for (const w of this.walls) for (let i = 0; i < w.pts.length - 1; i++) {
+      const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5);
+      for (let k = 0; k < n; k++) disc(lerp(ax, bx, k / n), lerp(az, bz, k / n), w.kind === 'fence' ? 0.1 : 0.45, w.kind === 'fence' ? 0.5 : 0.7, 1, w.kind === 'fence' ? 0.35 : 0.8);
+    }
+    return out;
+  }
+
   cover(x, z, c) {
     const i = clamp(Math.floor(x + HALF), 0, SIZE - 1), j = clamp(Math.floor(z + HALF), 0, SIZE - 1);
     return this.C[(j * SIZE + i) * 4 + c] / 255;
@@ -257,6 +280,7 @@ export class Land {
     if (path && this.cover(x, z, 0) > 0.12) return false;
     if (this.height(x, z) < this.water(x, z) + 0.3) return false;
     if (this.slope(x, z) > 0.9) return false;
+    if (Math.hypot(x - this.level.dog[0], z - this.level.dog[1]) < 6 + r) return false; // a clear first look at Pip
     const g = this.goal;
     if (g.type === 'pen') {
       if (Math.hypot(x - g.x, z - g.z) < Math.hypot(g.w, g.d) / 2 + 1.5 + r) return false;
@@ -294,7 +318,14 @@ export class Land {
       }
     }
     for (const r of lv.rocks || []) {
-      if (!r.n) { this.rocks.push({ rot: rng() * TAU, sy: 0.75, v: rng.int(0, 3), ...r, y: this.height(r.x, r.z) }); continue; }
+      if (!r.n) {
+        this.rocks.push({ rot: rng() * TAU, sy: 0.75, v: rng.int(0, 3), ...r, y: this.height(r.x, r.z) });
+        if (r.r > 1.2) for (let k = 0, n = Math.round(r.r * 3); k < n; k++) { // rubble around the big ones, close in
+          const a = rng() * TAU, s = rng.range(0.22, 0.6) * (0.6 + r.r * 0.22), d = r.r * 0.85 + s * rng.range(0.4, 1), x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d;
+          this.rocks.push({ x, z, y: this.height(x, z), r: s, sy: rng.range(0.55, 0.95), rot: rng() * TAU, v: rng.int(0, 3) });
+        }
+        continue;
+      }
       let tries = r.n * 8, n = 0;
       while (n < r.n && tries-- > 0) {
         const a = rng() * TAU, q = Math.sqrt(rng());
@@ -317,8 +348,17 @@ export class Land {
           if (this.bridges.some((b) => Math.hypot(x - b.x, z - b.z) < b.len / 2 + 6)) continue; // keep the way over free
           if ((lv.fords || []).some((f) => Math.hypot(x - f[0], z - f[1]) < f[2] + 1)) continue;
           if (Math.abs(x) > HALF - 5 || Math.abs(z) > HALF - 5) continue;
-          this.rocks.push({ x, z, y: this.height(x, z), r: rng.range(0.25, 0.95), sy: 0.7, rot: rng() * TAU, v: rng.int(0, 3), wet: 1 });
+          const g = this.height(x, z), wy = this.water(x, z), size = Math.max(rng.range(0.25, 0.95), Math.min(1.1, (wy - g) * 0.95));
+          this.rocks.push({ x, z, y: Math.max(g, wy - size * 0.22), r: size, sy: 0.7, rot: rng() * TAU, v: rng.int(0, 3), wet: 1, fx: (bx - ax) / l, fz: (bz - az) / l });
         }
+      }
+    }
+    // the mower and the sheep never reach the foot of a wall
+    for (const w of this.walls) for (let i = 0; i < w.pts.length - 1; i++) {
+      const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1], l = Math.hypot(bx - ax, bz - az) || 1;
+      for (let d = rng() * 3; d < l; d += rng.range(0.8, 5)) {
+        const q = rng.sign() * rng.range(0.45, 0.75), x = ax + ((bx - ax) * d - (bz - az) * q) / l, z = az + ((bz - az) * d + (bx - ax) * q) / l;
+        if (this.cover(x, z, 2) < 0.2 && this.cover(x, z, 0) < 0.3) this.shrubs.push({ kind: rng() < 0.22 ? 'fern' : 'tussock', x, z, y: this.height(x, z), scale: rng.range(0.4, 0.85), rot: rng() * TAU });
       }
     }
     const tufts = { kind: 'tussock', x: 0, z: 0, rx: 125, n: 260 };
@@ -331,6 +371,10 @@ export class Land {
         if (s.kind === 'tussock' && this.cover(x, z, 2) > 0.2) continue;
         const scale = rng.range(0.6, 1.25) * (s.scale || 1);
         this.shrubs.push({ kind: s.kind, x, z, y: this.height(x, z), scale, rot: rng() * TAU });
+        if (s.kind === 'gorse' || s.kind === 'heather') for (let k = rng.int(2, 5); k > 0; k--) { // grows in drifts
+          const b = rng() * TAU, d = scale * rng.range(0.7, 1.7), u = x + Math.cos(b) * d, v = z + Math.sin(b) * d * 0.8;
+          if (this.free(u, v, 0.4, { wall: 0.4 })) this.shrubs.push({ kind: s.kind, x: u, z: v, y: this.height(u, v), scale: scale * rng.range(0.4, 0.85), rot: rng() * TAU, soft: 1 });
+        }
         n++;
       }
     }
@@ -398,7 +442,10 @@ export class Land {
       if (r.wet) circle(J, r.x, r.z, r.r * 0.5); // Pip hops over stones in the stream
       else if (r.r > 0.6) circle(D, r.x, r.z, r.r * 0.75);
     }
-    for (const s of this.shrubs) if (s.kind === 'gorse') circle(S, s.x, s.z, s.scale * 0.75);
+    // no traps between neighbouring boulders
+    const big = this.rocks.filter((r) => r.r > 0.9 && !r.wet);
+    big.forEach((a, i) => { for (const b of big.slice(i + 1)) if (Math.hypot(a.x - b.x, a.z - b.z) < a.r + b.r + 1.4) for (const F of [S, D]) seg(F, a.x, a.z, b.x, b.z, Math.min(a.r, b.r) * 0.8); });
+    for (const s of this.shrubs) if (s.kind === 'gorse' && !s.soft) circle(S, s.x, s.z, s.scale * 0.75);
     for (const p of lv.solids || []) { circle(S, p[0], p[1], p[2]); circle(D, p[0], p[1], p[2]); }
     for (const h of this.houses) {
       const c = Math.cos(h.yaw || 0), s = Math.sin(h.yaw || 0), r = h.w / 2, e = h.d / 2 - r;
