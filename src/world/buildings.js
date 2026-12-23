@@ -28,11 +28,24 @@ const mesh = (b) => {
 
 function cottage(h, land, rng) {
   const b = new Builder({ aGlow: 1 });
-  const wall = { white: rgb('#e9e5d8'), stone: rgb('#8f8e84'), ochre: rgb('#dcb877') }[h.tone || 'white'];
-  const base = rgb('#6c6a62'), roof = h.tone === 'stone' ? rgb('#5d6f3a') : rgb('#a98f57');
+  const wall = { white: rgb('#e9e5d8'), stone: rgb('#8f8e84'), heather: rgb('#85847a'), ochre: rgb('#dcb877') }[h.tone || 'white'];
+  const base = rgb('#6c6a62'), roof = h.tone === 'stone' ? rgb('#5d6f3a') : h.tone === 'heather' ? rgb('#4f5630') : rgb('#a98f57');
   const w = h.w / 2, d = h.d / 2, H = 2.1, ridge = 3.9, seg = 10;
   b.box(-w - 0.06, -1.2, -d - 0.06, w + 0.06, 0.3, d + 0.06, base);
   b.box(-w, 0.3, -d, w, H, d, wall);
+  // field stones showing in the rough walls
+  if (h.tone === 'stone' || h.tone === 'heather') for (const [nx, nz, half] of [[1, 0, d], [-1, 0, d], [0, 1, w], [0, -1, w]]) {
+    for (let y = -0.1, row = 0; y < H - 0.12; row++) {
+      const t = rng.range(0.24, 0.36);
+      for (let u = -half + rng.range(0, 0.2); u < half - 0.15;) {
+        const l = Math.min(rng.range(0.3, 0.75), half - u), c = rgb(rng.pick(['#8d8c82', '#6f716b', '#a09c8c', '#5f635e', '#8a8672'])).map((v) => v * rng.range(0.8, 1.1)), g = 0.02, e = rng.range(0.03, 0.08);
+        const [x0, x1] = nx ? [nx * w, nx * (w + e)].sort((p, q) => p - q) : [u + g, u + l - g], [z0, z1] = nz ? [nz * d, nz * (d + e)].sort((p, q) => p - q) : [u + g, u + l - g];
+        b.box(x0, y + g, z0, x1, Math.min(H, y + t) - g, z1, c);
+        u += l;
+      }
+      y += t;
+    }
+  }
   // gable ends
   for (const s of [-1, 1]) {
     const n = [0, 0, s];
@@ -56,7 +69,7 @@ function cottage(h, land, rng) {
     for (let k = 0; k < r.length - 1; k++) b.tri(r[k], r[k + 1], c);
   }
   // chimneys, windows, the half door
-  for (const s of h.tone === 'stone' ? [1] : [-1, 1]) {
+  for (const s of h.tone === 'stone' || h.tone === 'heather' ? [1] : [-1, 1]) {
     b.box(-0.38, ridge - 0.3, s * (d - 0.5) - 0.32, 0.38, ridge + 0.95, s * (d - 0.5) + 0.32, wall);
     b.box(-0.46, ridge + 0.95, s * (d - 0.5) - 0.4, 0.46, ridge + 1.08, s * (d - 0.5) + 0.4, base);
     b.tube([[0, ridge + 1.0, s * (d - 0.5), 0.13], [0, ridge + 1.35, s * (d - 0.5), 0.11]], 7, rgb('#a8593a'));

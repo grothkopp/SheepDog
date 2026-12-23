@@ -26,8 +26,15 @@ export function autopilot(dog, flock, land, mem = {}) {
     // take strays to the flock when they are not already on the way to the goal
     if (pick && !(land.goalDist(pick.x, pick.z) < goalD - 25 && main.n > 5)) { tgt = pick; dest = [main.x, main.z]; mem.pick = pick; }
   }
-  // drive along the walkable way; from far apart use the flow field of the goal
+  drive(dog, tgt, dest, flock, land, mem);
+  return undefined;
+}
+
+/** Walk up behind a bunch and push it towards dest, or along the way to the goal. */
+function drive(dog, tgt, dest, flock, land, mem) {
+  const out = {};
   let dx, dz;
+  // drive along the walkable way; from far apart use the flow field of the goal
   if (dest && Math.hypot(dest[0] - tgt.x, dest[1] - tgt.z) < 45 && clear(land, tgt.x, tgt.z, ...dest)) {
     dx = dest[0] - tgt.x; dz = dest[1] - tgt.z;
   } else {
@@ -46,5 +53,29 @@ export function autopilot(dog, flock, land, mem = {}) {
   mem.at.n++;
   const back = (Math.min(tgt.r, 13) + (behind ? 0.5 : 5)) * (behind ? Math.max(0.35, 1 - Math.max(0, mem.at.n - 90) / 200) : 1);
   dog.go(tgt.x - (dx / l) * back, tgt.z - (dz / l) * back, true);
-  return undefined;
+}
+
+/** The second dog: fetches small bunches the player is not looking after, and otherwise stays close. */
+export function helper(dog, flock, land, lead, mem) {
+  mem.t = (mem.t || 0) + 1;
+  const small = flock.groups.filter((g) => g.n <= 8), big = flock.groups.filter((g) => g.n > 8);
+  let pick = null, bd = Infinity;
+  if (big.length) for (const g of small) {
+    if (Math.hypot(g.x - lead.x, g.z - lead.z) < 13 + g.r) continue; // that one is taken
+    if (mem.skip && mem.t < mem.skip.t && Math.hypot(g.x - mem.skip.x, g.z - mem.skip.z) < 9) continue;
+    const d = Math.hypot(g.x - dog.x, g.z - dog.z) - (mem.last && Math.hypot(g.x - mem.last.x, g.z - mem.last.z) < 8 ? 25 : 0);
+    if (d < bd) { bd = d; pick = g; }
+  }
+  if (pick) {
+    if (!mem.last || Math.hypot(pick.x - mem.last.x, pick.z - mem.last.z) > 3) { mem.last = { x: pick.x, z: pick.z }; mem.since = mem.t; }
+    if (mem.t - mem.since > 60 * 14) { mem.skip = { x: pick.x, z: pick.z, t: mem.t + 60 * 40 }; mem.since = mem.t; } // no luck there, try later
+    const to = big.reduce((a, b) => (Math.hypot(a.x - pick.x, a.z - pick.z) < Math.hypot(b.x - pick.x, b.z - pick.z) ? a : b));
+    drive(dog, pick, [to.x, to.z], flock, land, mem);
+    return;
+  }
+  mem.last = null;
+  // nothing to do: lie down near the other dog, on the side away from the flock
+  const m = flock.main, d = Math.hypot(lead.x - dog.x, lead.z - dog.z), ax = lead.x - m.x, az = lead.z - m.z, l = Math.hypot(ax, az) || 1;
+  if (d > 30 || (mem.come && d > 12)) { mem.come = true; dog.go(lead.x + (ax / l) * 7 - (az / l) * 5, lead.z + (az / l) * 7 + (ax / l) * 5, true); }
+  else { mem.come = false; dog.release(); dog.target = null; }
 }

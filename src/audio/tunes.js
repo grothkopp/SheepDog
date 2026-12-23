@@ -56,6 +56,14 @@ export const TUNES = {
       a4 g2 e2 | f4 e2 d2 | e2 c2 A2 B2 | G6 z2 | a4 g2 e2 | f2 g2 e2 d2 | c2 e2 B2 G2 | A6 z2`,
     chords: 'A A D A A D D A A D A G A D G A',
   },
+  ceann: {
+    key: 'G', bar: 6, unit: 0.43,
+    notes: `d4 B2 | A2 B2 d2 | e4 d2 | B6 | G2 A2 B2 | d4 e2 | d2 B2 A2 | A6 |
+      d4 B2 | A2 B2 d2 | e2 g2 e2 | d6 | B2 A2 G2 | E4 D2 | G2 A2 G2 | G4 z2 |
+      g4 e2 | d2 e2 g2 | a4 g2 | e6 | g2 e2 d2 | B4 d2 | A2 B2 A2 | A6 |
+      g4 e2 | d2 e2 g2 | b2 a2 g2 | e4 d2 | B2 d2 B2 | A4 G2 | G6 | G4 z2`,
+    chords: 'G D C G G G Em D G D C G Em C D G C G D Em C G D D C G G C G D G G',
+  },
   home: {
     key: 'Bm', bar: 6, unit: 0.46,
     notes: `F2 B2 c2 | d4 c2 | B2 A2 F2 | E4 F2 | A2 B2 A2 | F4 E2 | D2 E2 F2 | E6 |

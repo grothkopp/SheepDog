@@ -40,7 +40,7 @@ export class Rig {
     this.focus.x += (x - this.focus.x) * f;
     this.focus.z += (z - this.focus.z) * f;
     this.focus.y += (land.ground(this.focus.x, this.focus.z) - this.focus.y) * (this.first ? 1 : damp(1.4, dt));
-    const want = (title ? 25 : done ? 27 : clamp(24 + spread * 0.5, 24, 45)) * this.zoom;
+    const want = (title ? 25 : done ? 27 : clamp(24 + spread * 0.5, 24, 45)) * this.zoom * (this.near ?? 1);
     // step back a little when dog or bunch come near the edge of the picture
     let over = 0;
     if (!this.first && !title && !done && !this.glance) {

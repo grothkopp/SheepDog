@@ -259,7 +259,7 @@ export class Land {
       }
     };
     for (const r of this.rocks) { disc(r.x, r.z, r.r, 0.5 + r.r * 0.35, 1, 0.85); if (r.wet) for (let k = 0; k < 5; k++) disc(r.x + r.fx * r.r * k * 0.75, r.z + r.fz * r.r * k * 0.75, r.r * (0.9 - k * 0.1), 0.55 + k * 0.12, 2, 1 - k * 0.19); } // with a wake
-    for (const s of this.shrubs) if (s.kind === 'gorse' || s.kind === 'heather') disc(s.x, s.z, s.scale * 0.8, 0.8, 1, 0.75);
+    for (const s of this.shrubs) if (!s.roof && (s.kind === 'gorse' || s.kind === 'heather')) disc(s.x, s.z, s.scale * 0.8, 0.8, 1, 0.75);
     for (const t of this.trees) disc(t.x, t.z, t.scale * 0.6, 1.6, 1, 0.7);
     for (const w of this.walls) for (let i = 0; i < w.pts.length - 1; i++) {
       const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5);
@@ -351,6 +351,14 @@ export class Land {
           const g = this.height(x, z), wy = this.water(x, z), size = Math.max(rng.range(0.25, 0.95), Math.min(1.1, (wy - g) * 0.95));
           this.rocks.push({ x, z, y: Math.max(g, wy - size * 0.22), r: size, sy: 0.7, rot: rng() * TAU, v: rng.int(0, 3), wet: 1, fx: (bx - ax) / l, fz: (bz - az) / l });
         }
+      }
+    }
+    // old thatch grown over with heather
+    for (const h of this.houses) if (h.tone === 'heather') {
+      const c = Math.cos(h.yaw || 0), s = Math.sin(h.yaw || 0), y = this.height(h.x, h.z);
+      for (let k = 0; k < 64; k++) {
+        const u = rng.range(-1, 1), v = rng.range(-1, 1) * (h.d / 2 + 0.1), px = u * (h.w / 2 + 0.2);
+        this.shrubs.push({ kind: 'heather', x: h.x + px * c + v * s, z: h.z - px * s + v * c, y: y + 3.95 - Math.abs(u) * 1.75, scale: rng.range(0.28, 0.5), rot: rng() * TAU, soft: 1, roof: 1 });
       }
     }
     // the mower and the sheep never reach the foot of a wall
