@@ -1,0 +1,448 @@
+// The game: one loop, one world at a time.
+import * as THREE from 'three';
+import { G } from './gfx/globals.js';
+import { World } from './world/world.js';
+import { Flock } from './sim/flock.js';
+import { Dog } from './sim/dog.js';
+import { autopilot } from './sim/autopilot.js';
+import { Pip } from './creatures/pip.js';
+import { Herd, RIGS } from './creatures/herd.js';
+import { sheepBody } from './creatures/bodies.js';
+import { Life } from './creatures/life.js';
+import { Audio } from './audio/audio.js';
+import { Rig } from './camera.js';
+import { Input } from './input.js';
+import { UI } from './ui/ui.js';
+import { store, save } from './ui/store.js';
+import { LEVELS, byId } from './levels/index.js';
+import { clamp, damp, lerp, smooth, noise2 } from './core.js';
+
+const PIXELS = [1.0, 1.5, 2.0]; // device pixel ratio caps per quality
+const FACE = { dark: [0.035, 0.032, 0.03], light: [0.72, 0.62, 0.48] };
+
+export class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const params = new URLSearchParams(location.search);
+    this.debug = params.has('debug');
+    const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4;
+    this.quality = store.quality ?? (params.has('q') ? Number(params.get('q')) : coarse ? (cores >= 6 ? 1 : 0) : 2);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.CustomToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.scale = 1; // dynamic resolution
+    this.rig = new Rig(innerWidth / innerHeight);
+    this.audio = new Audio();
+    this.state = 'title';
+    this.time = 0;
+    this.pickAt = { x: 0, z: 0 };
+    this.ui = new UI({
+      play: (id) => this.play(id), pause: () => this.pause(), resume: () => this.resume(), restart: () => this.play(this.world.level.id), map: () => this.toTitle(),
+      stay: () => { this.ui.show('play'); this.state = 'play'; this.staying = true; }, bark: () => this.bark(), settings: () => this.settings(), quality: () => this.quality,
+      halt: (v) => { this.halted = v; }, lookAtStray: () => this.lookAtStray(),
+    });
+    this.input = new Input(canvas, {
+      any: () => { this.ui.wake(); if (this.state === 'play') this.ui.dismissCard(); this.unlock(); }, release: () => this.dog?.release(), tap: (x, y) => this.tap(x, y), bark: () => this.bark(),
+      pause: () => (this.state === 'pause' ? this.resume() : this.pause()),
+      zoom: (k) => { if (this.state === 'play') { this.rig.zoom = clamp(this.rig.zoom * k, 0.55, 1.7); this.once('zoom'); } },
+      turn: (a) => { if (this.state === 'play') this.rig.yawWish += a; },
+    });
+    addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(); if (this.state === 'play' && !this.debug) this.pause(); } else this.audio.resume(); });
+    addEventListener('pointerdown', () => this.unlock(), { capture: true });
+    this.ring = this.#ring();
+    this.settings();
+    this.resize();
+  }
+
+  unlock() { this.audio.start(); this.audio.resume(); }
+
+  settings() {
+    this.audio.setVolume({ sound: store.sound ? 1 : 0, music: store.music ? 1 : 0 });
+    if (store.quality != null && store.quality !== this.quality) {
+      this.quality = store.quality;
+      this.scale = 1;
+      this.reloadOnResume = true;
+      this.resize();
+    }
+  }
+
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, PIXELS[this.quality]) * this.scale);
+    this.renderer.setSize(w, h, false);
+    this.rig.cam.aspect = w / h;
+    this.rig.cam.fov = 36;
+    this.rig.cam.updateProjectionMatrix();
+  }
+
+  // ---- levels ------------------------------------------------------------------------------
+
+  load(id) {
+    if (this.world) { this.world.dispose(); this.world = null; }
+    const level = byId(id), w = (this.world = new World(level, this.quality));
+    this.land = w.land;
+    this.dog = new Dog(this.land, ...level.dog);
+    this.flock = new Flock(this.land, Math.floor(Math.random() * 1e6));
+    this.pip = new Pip(this.dog);
+    w.scene.add(this.pip.group);
+    for (const s of this.flock.sheep) s.tint = [...(s.dark ? FACE.dark : FACE.light), s.mark];
+    this.herd = new Herd(sheepBody(), this.flock.sheep, RIGS.sheep, { sheep: true });
+    w.scene.add(this.herd.mesh, this.ring);
+    this.life = new Life(w);
+    w.scene.add(this.life.group);
+    this.audio.setLevel(level, this.land);
+    this.progress = 0;
+    this.mood = 0;
+    this.finished = false;
+    this.staying = false;
+    this.homeSteps = 0;
+    this.start = Math.max(1, ...this.flock.sheep.map((s) => { const d = this.land.goalDist(s.x, s.z); return Number.isFinite(d) ? d : 0; }));
+    this.rig.zoom = 1;
+    this.rig.yaw = this.rig.yawWish = level.yaw || 0;
+    this.rig.glance = null;
+    this.rig.dist = 40;
+    this.rig.snap(this.dog.x, this.land.ground(this.dog.x, this.dog.z), this.dog.z - 5);
+    this.hintT = 0;
+    this.played = 0;
+    this.pilot = {};
+    this.photoT = {};
+    this.shotCool = 4;
+  }
+
+  async #swap(id, then) {
+    if (this.busy) return;
+    this.busy = true;
+    this.ui.setVeil(true);
+    await new Promise((r) => setTimeout(r, 420));
+    this.load(id);
+    this.#render(0.016);        // compile shaders behind the veil
+    await new Promise((r) => setTimeout(r, 60));
+    then();
+    this.busy = false;
+    this.ui.setVeil(false);
+  }
+
+  async toTitle() {
+    const id = LEVELS.find((l) => !store.done[l.id])?.id || LEVELS[Math.floor(Math.random() * LEVELS.length)].id;
+    await this.#swap(id, () => { this.state = 'title'; this.halted = false; this.ui.show('title'); });
+  }
+
+  play(id) {
+    this.unlock();
+    this.#fullscreen();
+    return this.#swap(id, () => this.#begin());
+  }
+  #begin() {
+    this.state = 'play';
+    this.halted = false;
+    this.reloadOnResume = false;
+    this.ui.show('play');
+    this.ui.lastCount = '';
+    this.ui.arrive(this.world.level);
+    setTimeout(() => this.audio.shepherd('go'), 900);
+  }
+
+  #fullscreen() {
+    if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return;
+    document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  }
+
+  pause() { if (this.state !== 'play' || this.busy) return; this.state = 'pause'; this.halted = true; this.dog.release(); this.ui.show('pause'); }
+  resume() {
+    if (this.state !== 'pause') return;
+    if (this.reloadOnResume) { this.play(this.world.level.id); return; }
+    this.state = 'play'; this.halted = false; this.ui.show('play');
+  }
+
+  // ---- commands --------------------------------------------------------------------------
+
+  bark() {
+    if (this.state !== 'play' || this.halted) return;
+    this.ui.wake();
+    if (!this.dog.bark()) return;
+    this.flock.bark(this.dog);
+    this.audio.bark(this.dog);
+    this.once('bark');
+  }
+
+  tap(nx, ny) {
+    if (this.state !== 'play') return;
+    // a tap on the resting dog is a pat on the head
+    const d = this.dog, v = this.rig.project(d.x, d.y + 0.7, d.z);
+    if (d.speed < 0.5 && Math.hypot((v.x - nx) * innerWidth, (v.y - ny) * innerHeight) < 90) {
+      d.target = null;
+      d.petted = 2.6;
+      this.audio.bark(d, true);
+      navigator.vibrate?.(12);
+      if (!store.photos.pip) this.#photo('pip', { x: d.x, y: d.y, z: d.z });
+    }
+  }
+
+  lookAtStray() {
+    const s = this.#strayList().sort((a, b) => Number(a.seen) - Number(b.seen) || a.d - b.d)[0];
+    const g = this.land.goal, at = s ? s.s : { x: g.x, z: g.z };
+    this.rig.glance = { s: at, t: 0 };
+    if (s) { s.s.look = 1; this.audio.baa(s.s, 1.6, 0.9); }
+  }
+
+  once(key) { if (!store.hints[key]) { store.hints[key] = 1; save(); } }
+
+  #ring() {
+    const n = 40, g = new THREE.BufferGeometry(), idx = [];
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 2 * 3), 3));
+    for (let i = 0; i < n; i++) { const a = i * 2, b = ((i + 1) % n) * 2; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    g.setIndex(idx);
+    const m = new THREE.MeshBasicMaterial({ color: '#fffbe6', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 4;
+    mesh.userData.r = 1;
+    return mesh;
+  }
+  #drawRing(dt) {
+    const r = this.ring, t = this.dog.target, on = t && this.state === 'play' && (this.dog.held || this.dog.speed > 0.4);
+    r.material.opacity = lerp(r.material.opacity, on ? 0.34 : 0, damp(on ? 9 : 4, dt));
+    r.visible = r.material.opacity > 0.01;
+    if (!r.visible || !t) return;
+    const p = r.geometry.attributes.position, n = p.count / 2, R = 0.62 + 0.06 * Math.sin(this.time * 4);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      for (const [k, q] of [[0, R], [1, R + 0.09]]) { const x = t.x + c * q, z = t.z + s * q; p.setXYZ(i * 2 + k, x, Math.max(this.land.ground(x, z), this.land.water(x, z)) + 0.09, z); }
+    }
+    p.needsUpdate = true;
+  }
+
+  #steer() {
+    const d = this.dog, i = this.input, yaw = this.rig.realYaw || 0;
+    if (i.point) {
+      this.rig.pick(...i.point, this.land, this.pickAt);
+      d.go(this.pickAt.x, this.pickAt.z, true);
+      this.once('move');
+      return;
+    }
+    const q = i.dir();
+    if (q) {
+      const l = Math.hypot(q.x, q.y), reach = lerp(1.8, 18, l * l), c = Math.cos(yaw), s = Math.sin(yaw);
+      const wx = q.x * c + q.y * s, wz = -q.x * s + q.y * c;
+      d.go(d.x + (wx / l) * reach, d.z + (wz / l) * reach, true);
+      this.byDir = true;
+      this.once('move');
+    } else if (this.byDir) { this.byDir = false; d.target = null; d.release(); }
+  }
+
+  // ---- frame ---------------------------------------------------------------------------------
+
+  frame(dtReal) {
+    if (!this.world || this.busy) return;
+    const dt = Math.min(dtReal, 0.05);
+    if (!this.halted) this.step(dt);
+    this.#render(dt);
+    if (!this.debug) this.#adapt(dtReal);
+  }
+
+  step(dt) {
+    this.time += dt;
+    const { dog, flock, land, world, rig } = this, level = world.level, playing = this.state === 'play';
+    if (playing) { this.played += dt; this.#steer(); }
+    if (this.state === 'title') { // Pip works quietly on his own behind the signpost
+      if (Math.sin(this.time * 0.16) > -0.2) autopilot(dog, flock, land, this.pilot); else { dog.target = null; dog.release(); }
+      if (dog.target) { const dx = dog.target.x - dog.x, dz = dog.target.z - dog.z, l = Math.hypot(dx, dz); if (l > 4.5) { dog.target.x = dog.x + (dx / l) * 4.5; dog.target.z = dog.z + (dz / l) * 4.5; } }
+    }
+    dog.petted = Math.max(0, (dog.petted || 0) - dt);
+    // what is Pip looking at?
+    if (dog.petted > 0) dog.gaze = { x: rig.cam.position.x, z: rig.cam.position.z, up: 0.9 };
+    else if (this.finished) dog.gaze = { x: rig.cam.position.x, z: rig.cam.position.z, up: 0.5 };
+    else {
+      const stray = flock.strays.sort((a, b) => Math.hypot(a.x - dog.x, a.z - dog.z) - Math.hypot(b.x - dog.x, b.z - dog.z))[0];
+      dog.gaze = stray && Math.sin(this.time * 0.35) > 0 ? stray : flock.main;
+    }
+    const steps = dt > 0.034 ? 2 : 1;
+    for (let i = 0; i < steps; i++) { dog.update(dt / steps, flock, this.finished); flock.update(dt / steps, dog); }
+    for (const e of dog.events.splice(0)) if (e === 'hop') { this.once('hop'); setTimeout(() => this.audio.thud(dog.x, dog.z), 480); }
+    if (dog.swim > 0.6 && !this.wasSwim) this.audio.splash(dog.x, dog.z);
+    this.wasSwim = dog.swim > 0.4;
+
+    // tracks in the grass
+    if (dog.speed > 0.4 && !dog.air) world.ground.stamp(dog.x, dog.z, 60 * dt * 6);
+    for (const s of flock.sheep) if (s.speed > 0.3) world.ground.stamp(s.x, s.z, 60 * dt * 3.4);
+
+    for (const e of flock.events.splice(0)) {
+      if (!playing) continue;
+      if (e.type === 'join') { if (this.time - (this.lastJoin || 0) > 1.2) { this.lastJoin = this.time; this.audio.chime(3); this.audio.baa(e.sheep, 0.9); } }
+      if (e.type === 'home') { if (this.time - (this.lastHome || 0) > 0.22) { this.lastHome = this.time; this.audio.chime(this.homeSteps++); if (Math.random() < 0.3) this.audio.baa(e.sheep, 0.8); } }
+    }
+
+    // the weather follows the flock home
+    const far = flock.sheep.reduce((a, s) => a + (s.home ? 0 : Math.min(this.start, Number.isFinite(land.goalDist(s.x, s.z)) ? land.goalDist(s.x, s.z) : this.start)), 0) / flock.sheep.length;
+    this.progress = Math.max(this.progress, clamp(1 - far / this.start));
+    const wish = playing || this.state === 'done' ? clamp(this.progress * 1.25 + Math.min(0.22, this.played / 900)) : 0.8;
+    this.mood = this.state === 'title' ? 0.8 : lerp(this.mood, wish, damp(0.12, dt));
+    world.setMood(this.mood);
+
+    rig.update(dt, { dog, flock, land, title: this.state === 'title', done: this.state === 'done', calm: playing && dog.idle > 11 ? smooth(11, 20, dog.idle) : 0 });
+    G.uHero.value.set(dog.x, dog.y + 0.6, dog.z);
+    world.update(dt);
+    this.pip.update(dt, land);
+    this.herd.update();
+    this.life.update(dt, dog, flock, this.finished);
+    this.#drawRing(dt);
+
+    const w = G.uWindT.value, F = rig.focus;
+    const gust = smooth(0.32, 0.78, noise2(F.x * 0.04 - w * 0.09, F.z * 0.04 - w * 0.06) * 0.7 + noise2(w * 0.3, 7) * 0.3);
+    this.audio.update(dt, { focus: F, yaw: rig.realYaw, flock, dog, gust, mood: world.sky.now, life: this.life, playing });
+
+    if (playing) {
+      this.#hud(dt);
+      this.#hints(dt);
+      this.#notice(dt);
+      if (!this.finished && flock.allHome) this.#finish(level);
+    }
+  }
+
+  #strayList() {
+    const { flock, rig, dog } = this, out = [];
+    for (const g of flock.groups.slice(1)) {
+      const s = flock.sheep[g.m[0]], v = rig.project(g.x, s.y + 0.6, g.z);
+      out.push({ s, x: g.x, z: g.z, n: g.n, d: Math.hypot(g.x - dog.x, g.z - dog.z), seen: Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.92 && v.z < 1, b: this.#bearing(g.x, g.z) });
+    }
+    return out;
+  }
+  #bearing(x, z) { return Math.atan2(x - this.dog.x, -(z - this.dog.z)) + (this.rig.realYaw || 0); }
+
+  #hud(dt) {
+    const { flock, land, dog } = this, g = land.goal, list = this.#strayList(), m = flock.main;
+    // when Pip has run off alone the flock itself belongs on the compass too
+    if (m.n) { const d = Math.hypot(m.x - dog.x, m.z - dog.z); if (d > 24) { const v = this.rig.project(m.x, dog.y, m.z); list.push({ s: m, n: m.n, d, seen: Math.abs(v.x) < 1 && Math.abs(v.y) < 1, b: this.#bearing(m.x, m.z) }); } }
+    const [gx, gz] = g.gateMid || [g.x, g.z];
+    this.ui.frame(dt, { home: flock.home, total: flock.sheep.length, strays: list, goal: { b: this.#bearing(gx, gz), d: Math.hypot(gx - dog.x, gz - dog.z) } });
+  }
+
+  /** Help appears only when somebody seems to need it, and only once. */
+  #hints(dt) {
+    const h = store.hints, { dog, flock, land } = this, m = flock.main;
+    this.hintT += dt;
+    let key = null;
+    const near = Math.hypot(m.x - dog.x, m.z - dog.z) - m.r, t = this.played;
+    if (!this.finished && t > 6) {
+      if (!h.move || (t < 9 && !h.push)) key = 'move';
+      else if (!h.push) { key = 'push'; if (m.n && near < 6 && flock.sheep.filter((s) => s.stress > 0.2).length > 3) { this.pushT = (this.pushT || 0) + dt; if (this.pushT > 5) { this.once('push'); this.hintT = 0; } } }
+      else if (!h.speed) { key = this.hintT > 4 ? 'speed' : null; if (this.hintT > 11) { this.once('speed'); this.hintT = 0; } }
+      else if (!h.rest) { key = this.hintT > 9 ? 'rest' : null; if (this.hintT > 18 || (key && dog.pose === 'lie')) { this.once('rest'); this.hintT = 0; } }
+      else if (!h.pen && m.n > 3 && land.goalDist(m.x, m.z) < 34) { key = 'pen'; this.penT = (this.penT || 0) + dt; if (this.penT > 7) this.once('pen'); }
+      else if (!h.stray && flock.home > 0 && flock.strays.some((s) => Math.hypot(s.x - dog.x, s.z - dog.z) > 26) && m.n < 5) { key = 'stray'; this.strayT = (this.strayT || 0) + dt; if (this.strayT > 9) this.once('stray'); }
+      else if (!h.bark && t > 80 && this.hintT > 20) { key = 'bark'; if (this.hintT > 28) { this.once('bark'); this.hintT = 0; } }
+      else if (!h.zoom && t > 120 && this.hintT > 25 && matchMedia('(pointer: coarse)').matches) { key = 'zoom'; if (this.hintT > 33) this.once('zoom'); }
+    }
+    this.ui.hint(key);
+  }
+
+  /** Meeting an animal for the first time takes a photo for the album. */
+  #notice(dt) {
+    this.shotCool -= dt;
+    this.noticeT = (this.noticeT || 0) + dt;
+    if (this.noticeT < 0.25 || this.shotCool > 0) return;
+    const step = this.noticeT;
+    this.noticeT = 0;
+    const big = { hooker: 230, starling: 170, gull: 60 };
+    const spots = [...this.life.spots];
+    if (this.world.sky.now.rainbow > 0.75) spots.push({ kind: 'rainbow', a: null });
+    for (const { kind, a } of spots) {
+      if (store.photos[kind]) continue;
+      if (kind === 'starling' && this.life.murmur.uniforms.uOn.value < 0.9) continue;
+      let ok = !a;
+      if (a) {
+        const d = Math.hypot(a.x - this.dog.x, a.z - this.dog.z), v = this.rig.project(a.x, a.y + 0.3, a.z);
+        ok = d < (big[kind] || 34) && Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.85 && v.z < 1;
+      }
+      this.photoT[kind] = ok ? (this.photoT[kind] || 0) + step : 0;
+      if (this.photoT[kind] > 1.3) { this.#photo(kind, a); break; }
+    }
+  }
+
+  #photo(kind, a) {
+    const r = this.renderer, W = 480, H = 320, cam = (this.photoCam ||= new THREE.PerspectiveCamera(30, W / H, 0.2, 2300));
+    const dist = { hare: 4.2, puffin: 3.2, crow: 4.5, wader: 4, heron: 6, seal: 6.5, fox: 6, donkey: 7.5, gull: 8, hooker: 46, starling: 95, pip: 4.4 }[kind] || 6;
+    const h = this.land.height.bind(this.land), sun = G.uSunDir.value, best = new THREE.Vector3();
+    if (kind === 'rainbow') {
+      best.set(this.dog.x + sun.x * 20, 0, this.dog.z + sun.z * 20);
+      best.y = Math.max(h(best.x, best.z), 0) + 9;
+      cam.position.copy(best);
+      cam.fov = 62;
+      cam.lookAt(best.x - sun.x * 60, best.y + 12, best.z - sun.z * 60);
+    } else {
+      cam.fov = 30;
+      let q = -1;
+      for (let i = 0; i < 16; i++) { // walk around it and take the spot with sun in the back and a free view
+        const an = (i / 16) * Math.PI * 2, x = a.x + Math.cos(an) * dist, z = a.z + Math.sin(an) * dist, low = kind === 'gull' ? -1.5 : dist * 0.2;
+        const y = Math.max(a.y + low, h(x, z) + 0.7, 0.5);
+        const mid = h((x + a.x) / 2, (z + a.z) / 2) < (y + a.y) / 2 + 0.2 ? 1 : 0, face = a.heading != null ? Math.cos(an - a.heading - 0.6) : 0;
+        const v = mid * 3 + (Math.cos(an) * sun.x + Math.sin(an) * sun.z) * 0.8 + face * 0.9 - Math.abs(y - a.y) * 0.08;
+        if (v > q) { q = v; best.set(x, y, z); }
+      }
+      cam.position.copy(best);
+      cam.lookAt(a.x, a.y + ({ heron: 0.75, donkey: 0.95, hooker: 5, pip: 0.6, hare: 0.28, puffin: 0.35, fox: 0.4, seal: 0.35 }[kind] ?? 0), a.z);
+    }
+    cam.updateProjectionMatrix();
+    const keep = G.uFocus.value.clone(), pr = r.getPixelRatio(), k = Math.min(1, (innerWidth * pr) / W, (innerHeight * pr) / H);
+    G.uFocus.value.set(a ? a.x : best.x, 0, a ? a.z : best.z, dist);
+    if (a && dist < 20) this.world.sky.follow(a.x, a.y, a.z, 24);
+    const hero = G.uHero.value.y; G.uHero.value.y = -999;
+    this.ring.visible = false;
+    r.setViewport(0, 0, (W * k) / pr, (H * k) / pr);
+    r.setScissor(0, 0, (W * k) / pr, (H * k) / pr);
+    r.setScissorTest(true);
+    r.render(this.world.scene, cam);
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    c.getContext('2d').drawImage(this.canvas, 0, this.canvas.height - H * k, W * k, H * k, 0, 0, W, H);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, innerWidth, innerHeight);
+    G.uFocus.value.copy(keep);
+    G.uHero.value.y = hero;
+    const src = c.toDataURL('image/jpeg', 0.82);
+    store.photos[kind] = { src, at: this.world.level.id };
+    save();
+    this.ui.photo(kind, src);
+    this.shotCool = 12;
+  }
+
+  #finish(level) {
+    this.finished = true;
+    this.dog.target = null;
+    store.done[level.id] = (store.done[level.id] || 0) + 1;
+    save();
+    this.world.buildings.closeGate();
+    this.ui.hint(null);
+    this.audio.finale();
+    setTimeout(() => this.audio.shepherd('done'), 500);
+    const i = LEVELS.indexOf(level), next = LEVELS[i + 1]?.id;
+    setTimeout(() => {
+      if (this.world.level !== level || !this.finished || this.state !== 'play') return;
+      this.state = 'done';
+      this.ui.finish(level, this.flock.sheep.length, next);
+    }, 3200);
+  }
+
+  #render() {
+    const F = this.rig.focus, sky = this.world.sky;
+    sky.follow(G.uFocus.value.x, F.y, G.uFocus.value.z, clamp(this.rig.dist * 1.25, 30, 66));
+    this.renderer.render(this.world.scene, this.rig.cam);
+  }
+
+  /** Trade resolution, then grass, for a steady frame rate. */
+  #adapt(dt) {
+    if (dt > 0.2) return;
+    this.fps = lerp(this.fps || dt, dt, 0.03);
+    this.adaptT = (this.adaptT || 0) + dt;
+    if (this.adaptT < 2.5) return;
+    this.adaptT = 0;
+    const s = this.scale;
+    if (this.fps > 1 / 42) {
+      if (s > 0.62) this.scale = Math.max(0.6, s * 0.88);
+      else if ((this.density ?? 1) > 0.35) { this.density = Math.max(0.3, (this.density ?? 1) - 0.25); this.world.ground.setDensity(this.density); }
+    } else if (this.fps < 1 / 57 && s < 1 && !this.settled) { this.scale = Math.min(1, s * 1.06); this.settled = (this.ups = (this.ups || 0) + 1) > 6; }
+    if (this.scale !== s) this.resize();
+  }
+}

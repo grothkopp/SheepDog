@@ -1,0 +1,90 @@
+// A calm follow camera: keeps dog and flock in frame, looks a little ahead, never jerks.
+import * as THREE from 'three';
+import { clamp, lerp, damp, smooth } from './core.js';
+import { G } from './gfx/globals.js';
+
+export class Rig {
+  constructor(aspect) {
+    this.cam = new THREE.PerspectiveCamera(36, aspect, 0.5, 2300);
+    this.focus = new THREE.Vector3();
+    this.yaw = 0; this.yawWish = 0;
+    this.dist = 34; this.zoom = 1;
+    this.pitch = 0.5; this.pitchWish = null;
+    this.glance = null; // {x, z, t}: a short look over to a stray
+    this.drift = 0;
+    this.shift = 0;
+    this.ray = new THREE.Raycaster();
+    this.v = new THREE.Vector3();
+  }
+
+  snap(x, y, z) { this.focus.set(x, y, z); this.first = true; }
+
+  update(dt, { dog, flock, land, calm = 0, title = false, done = false }) {
+    let x = dog.x, z = dog.z, spread = 0;
+    const m = flock.main, d = Math.hypot(m.x - x, m.z - z);
+    if (m.n && !done) {
+      const w = 0.42 * smooth(46, 22, d);
+      x = lerp(x, m.x, w); z = lerp(z, m.z, w);
+      spread = Math.min(d, 34) * smooth(48, 30, d) + Math.min(m.r, 15) * 0.7;
+    }
+    if (done) { x = lerp(dog.x, land.goal.x, 0.6); z = lerp(dog.z, land.goal.z, 0.6); }
+    x += dog.vx * 0.35; z += dog.vz * 0.35;
+    if (this.glance) {
+      const g = this.glance;
+      g.t += dt;
+      const k = smooth(0, 0.9, g.t) * smooth(3.6, 2.7, g.t);
+      x = lerp(x, g.s.x, k); z = lerp(z, g.s.z, k);
+      if (g.t > 3.6) this.glance = null;
+    }
+    const f = this.first ? 1 : damp(this.glance ? 3.2 : 1.9, dt);
+    this.focus.x += (x - this.focus.x) * f;
+    this.focus.z += (z - this.focus.z) * f;
+    this.focus.y += (land.ground(this.focus.x, this.focus.z) - this.focus.y) * (this.first ? 1 : damp(1.4, dt));
+    const want = (title ? 25 : done ? 27 : clamp(27 + spread * 0.5, 27, 46)) * this.zoom;
+    this.dist += (want - this.dist) * (this.first ? 1 : damp(0.9, dt));
+    this.drift = lerp(this.drift, title ? 1 : done ? 0.8 : calm, damp(0.5, dt));
+    this.t = (this.t || 0) + dt;
+    this.yaw += (this.yawWish - this.yaw) * damp(6, dt);
+    const yaw = this.yaw + Math.sin(this.t * 0.07) * 0.24 * this.drift;
+    const base = 0.43 + (this.zoom - 1) * 0.16;
+    this.pitch = lerp(this.pitch, lerp(base, title ? 0.27 : 0.33, this.drift), damp(0.7, dt));
+    this.first = false;
+
+    const c = Math.cos(this.pitch), D = this.dist, F = this.focus, cam = this.cam;
+    cam.position.set(F.x + Math.sin(yaw) * c * D, F.y + Math.sin(this.pitch) * D, F.z + Math.cos(yaw) * c * D);
+    // stay above hills and roofs
+    const g = land.ground(cam.position.x, cam.position.z) + 4.5;
+    this.lift = lerp(this.lift || 0, Math.max(0, g - cam.position.y), damp(2.5, dt));
+    cam.position.y += this.lift;
+    const ahead = D * lerp(0.40, 0.55, this.drift);
+    this.v.set(F.x - Math.sin(yaw) * ahead, F.y + lerp(0.8, 2.6, this.drift), F.z - Math.cos(yaw) * ahead);
+    cam.lookAt(this.v);
+    this.shift = lerp(this.shift, title ? 1 : 0, damp(1.5, dt));
+    const W = 1000, H = W / cam.aspect;
+    if (this.shift > 0.002) cam.setViewOffset(W, H, W * 0.15 * this.shift, 0, W, H); else if (cam.view?.enabled) cam.clearViewOffset();
+    cam.updateMatrixWorld();
+    this.realYaw = yaw;
+    G.uFocus.value.set(F.x - Math.sin(yaw) * D * 0.14, F.y, F.z - Math.cos(yaw) * D * 0.14, D);
+  }
+
+  /** Where on the ground does this screen point lie? */
+  pick(nx, ny, land, out) {
+    this.ray.setFromCamera({ x: nx, y: ny }, this.cam);
+    const { origin: o, direction: d } = this.ray.ray;
+    let t = 4, step = 1.5;
+    for (let i = 0; i < 160; i++) {
+      const x = o.x + d.x * t, z = o.z + d.z * t, h = o.y + d.y * t - Math.max(land.ground(x, z), land.water(x, z));
+      if (h < 0) { if (step < 0.1) break; t -= step; step *= 0.4; continue; }
+      t += Math.max(step, 0.05);
+      if (t > 150) break;
+    }
+    t = Math.min(t, 150);
+    out.x = o.x + d.x * t; out.z = o.z + d.z * t;
+    return out;
+  }
+
+  project(x, y, z) {
+    this.v.set(x, y, z).project(this.cam);
+    return this.v;
+  }
+}
