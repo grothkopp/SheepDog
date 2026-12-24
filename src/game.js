@@ -19,8 +19,7 @@ import { LEVELS, byId } from './levels/index.js';
 import { clamp, damp, lerp, smooth, noise2 } from './core.js';
 
 const PIXELS = [1.0, 1.5, 2.0]; // device pixel ratio caps per quality
-const MOVE = { direct: 'lead', finger: 'move', stick: 'stick' };
-const FAST = 16;  // m/s, as quick as the hand can make him
+const MOVE = { direct: 'nudge', finger: 'move', stick: 'stick' };
 const FACE = { dark: [0.035, 0.032, 0.03], light: [0.72, 0.62, 0.48] };
 
 export class Game {
@@ -49,7 +48,7 @@ export class Game {
       halt: (v) => { this.halted = v; }, lookAtStray: () => this.lookAtStray(),
     });
     this.input = new Input(canvas, {
-      any: () => { this.ui.wake(); this.rig.hurry(); if (this.state === 'play') this.ui.dismissCard(); this.unlock(); }, release: () => this.dog?.release(), tap: (x, y) => this.tap(x, y), bark: () => this.bark(),
+      any: () => { this.ui.wake(); this.rig.hurry(); if (this.state === 'play') this.ui.dismissCard(); this.unlock(); }, release: () => this.dog?.release(), still: () => this.dog?.halt(), tap: (x, y) => this.tap(x, y), bark: () => this.bark(),
       pause: () => (this.state === 'pause' ? this.resume() : this.pause()),
       zoom: (k) => { if (this.state === 'play') { this.rig.zoom = clamp(this.rig.zoom * k, 0.55, this.mate ? 2.3 : 1.8); this.once('zoom'); } },
       turn: (a) => { if (this.state === 'play') this.rig.yawWish += a; },
@@ -190,6 +189,7 @@ export class Game {
 
   tap(nx, ny) {
     if (!this.#free()) return;
+    if (store.control === 'direct') this.dog.halt();
     // a tap on the resting dog is a pat on the head
     if (this.mate) {
       const m = this.mate, q = this.rig.project(m.x, m.y + 0.7, m.z);
@@ -238,11 +238,11 @@ export class Game {
     return mesh;
   }
   #drawRing(dt) {
-    const r = this.ring, hand = this.input.hand && !this.rig.tour, t = hand ? this.dog : this.dog.target, on = t && this.state === 'play' && (this.dog.held || this.dog.speed > 0.4);
+    const r = this.ring, t = this.dog.target, on = t && this.state === 'play' && (this.dog.held || this.dog.speed > 0.4);
     r.material.opacity = lerp(r.material.opacity, on ? 0.34 : 0, damp(on ? 9 : 4, dt));
     r.visible = r.material.opacity > 0.01;
     if (!r.visible || !t) return;
-    const p = r.geometry.attributes.position, n = p.count / 2, R = (hand ? 0.95 : 0.62) + 0.06 * Math.sin(this.time * 4);
+    const p = r.geometry.attributes.position, n = p.count / 2, R = 0.62 + 0.06 * Math.sin(this.time * 4);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       for (const [k, q] of [[0, R], [1, R + 0.09]]) { const x = t.x + c * q, z = t.z + s * q; p.setXYZ(i * 2 + k, x, Math.max(this.land.ground(x, z), this.land.water(x, z)) + 0.09, z); }
@@ -250,9 +250,9 @@ export class Game {
     p.needsUpdate = true;
   }
 
-  #steer(dt) {
+  #steer() {
     const d = this.dog, i = this.input, yaw = this.rig.realYaw || 0;
-    if (store.control === 'direct') this.#lead(dt);
+    if (store.control === 'direct') this.#push();
     if (i.hand) return;
     if (i.point) {
       this.rig.pick(...i.point, this.land, this.pickAt);
@@ -275,33 +275,23 @@ export class Game {
   #free() { return this.state === 'play' && !this.halted && !this.rig.tour; }
 
   /**
-   * The finger leads Pip: its movement right now is his movement right now. Slow travel is matched on the
-   * ground, quick travel levels off at what a very fast dog can do. Nothing is stored up for later.
+   * The finger gives Pip a push. He follows it at once and then keeps running that way: a gentle one is a few
+   * steps at a walk, a strong one a long run. As long as the finger moves it goes on steering him.
    */
-  #lead(dt) {
-    const d = this.dog, i = this.input, v = (this.led ||= { x: 0, y: 0, still: 9 });
-    if (!i.hand) { // lifted: he runs out within a few steps, so the next stroke can follow on
-      if (!d.lead) return;
-      const k = Math.exp(-dt / 0.22);
-      d.lead.x *= k; d.lead.z *= k;
-      d.held = false;
-      Object.assign(v, { x: 0, y: 0, still: 9 });
-      if (Math.hypot(d.lead.x, d.lead.z) < 0.5) d.lead = null;
+  #push() {
+    const d = this.dog, i = this.input, s = i.stroke();
+    if (!s) {
+      if (i.hand && !i.hand.on && performance.now() - i.down.t > 150) d.halt(); // a finger put down and kept still holds him
       return;
     }
-    const { dx, dy, rim } = i.travel(), l = Math.hypot(dx, dy);
-    v.still = l ? 0 : v.still + dt;
-    if (rim && !l && d.lead) return; // no room left on the glass: he keeps going until the finger turns or lifts
-    const k = damp(24, dt);
-    v.x += (dx / dt - v.x) * k; v.y += (dy / dt - v.y) * k;
-    const [x, z] = this.rig.onGround(v.x, v.y, d), raw = Math.hypot(x, z), go = FAST * Math.tanh((raw * 1.15) / FAST);
-    if (go < 0.15 && v.still > 0.1) { d.lead = null; d.held = v.still < 1.5; return; } // a resting finger lets him lie down too
-    d.target = null;
-    d.held = true;
-    d.idle = 0;
-    d.lead = { x: (x / (raw || 1)) * go, z: (z / (raw || 1)) * go };
-    this.way = (this.way || 0) + go * dt;
-    if (this.way > 14) this.once('lead');
+    const [x, z] = this.rig.onGround(s.dx, s.dy, d), l = Math.hypot(x, z) || 1, u = s.u * (1 + 0.35 * Math.abs(s.dy)); // less room to swing up and down
+    let v = u < 1 ? lerp(1.6, 5.6, smooth(0.1, 1, u)) : lerp(5.6, 11.5, smooth(1, 3, u));
+    const r = d.run, same = r && (r.x * x + r.z * z) / l > 0.5;
+    if (same && s.young) v = Math.max(v, r.v); // the next stroke in the same direction does not slow him before it is under way
+    const far = (u < 1 ? lerp(2, 9, smooth(0.1, 1, u)) : lerp(9, 30, smooth(1, 3, u))) * lerp(0.55, 1, smooth(15, 0.35 * innerHeight, s.len));
+    d.push(x / l, z / l, v, far, s.first);
+    d.held = false;
+    if (s.first) { this.nudges = (this.nudges || 0) + 1; if (this.nudges > 2) this.once('nudge'); }
   }
 
   #touring() {
@@ -323,7 +313,7 @@ export class Game {
   step(dt) {
     this.time += dt;
     const { dog, flock, land, world, rig } = this, level = world.level, playing = this.state === 'play' && !rig.tour;
-    if (playing) { this.played += dt; this.#steer(dt); } else dog.lead = null;
+    if (playing) { this.played += dt; this.#steer(); }
     if (this.state === 'title') { // Pip works quietly on his own behind the signpost
       if (Math.sin(this.time * 0.16) > -0.2) autopilot(dog, flock, land, this.pilot); else { dog.target = null; dog.release(); }
       if (dog.target) { const dx = dog.target.x - dog.x, dz = dog.target.z - dog.z, l = Math.hypot(dx, dz); if (l > 4.5) { dog.target.x = dog.x + (dx / l) * 4.5; dog.target.z = dog.z + (dz / l) * 4.5; } }
@@ -366,7 +356,7 @@ export class Game {
     this.mood = this.state === 'title' ? 0.8 : lerp(this.mood, wish, damp(0.12, dt));
     world.setMood(this.mood);
 
-    rig.update(dt, { dog, flock, land, led: Boolean(dog.lead), title: this.state === 'title', done: this.state === 'done', calm: playing && dog.idle > 11 ? smooth(11, 20, dog.idle) : 0 });
+    rig.update(dt, { dog, flock, land, led: Boolean(dog.run && dog.run.t < 0.5), title: this.state === 'title', done: this.state === 'done', calm: playing && dog.idle > 11 ? smooth(11, 20, dog.idle) : 0 });
     if (this.touring) {
       const g = land.goal, q = rig.tour && (rig.k || 0) < 0.6 && rig.project(g.x, land.ground(g.x, g.z), g.z);
       this.ui.pinAt(q && q.z < 1 ? q : null);
@@ -414,7 +404,7 @@ export class Game {
 
   /** Help appears only when somebody seems to need it, and only once. */
   #hints(dt) {
-    const leads = store.control === 'direct', h = store.hints, { dog, flock, land } = this, m = flock.main;
+    const push = store.control === 'direct', h = store.hints, { dog, flock, land } = this, m = flock.main;
     this.hintT += dt;
     let key = null;
     const near = Math.hypot(m.x - dog.x, m.z - dog.z) - m.r, t = this.played;
@@ -422,12 +412,12 @@ export class Game {
     const alone = Math.min(...flock.groups.map((g) => Math.hypot(g.x - dog.x, g.z - dog.z) - g.r));
     if (alone < 14) this.met = true;
     this.awayT = this.met && alone > 32 && alone < Infinity && (h.lost || 0) < 3 && !this.finished ? (this.awayT || 0) + dt : 0;
-    if (!this.finished && t > (leads && !h.lead ? 1 : 6)) {
-      if (this.mate && !h.mate && (h.lead || !leads)) { key = 'mate'; if (t > 17) this.once('mate'); }
-      else if (leads ? !h.lead : !h.move || (t < 9 && !h.push)) key = MOVE[store.control];
-      else if (leads && !h.round && this.hintT > 3) { key = 'round'; if (this.hintT > 11) { this.once('round'); this.hintT = 0; } }
+    if (!this.finished && t > (push && !h.nudge ? 1 : 6)) {
+      if (this.mate && !h.mate && (h.nudge || !push)) { key = 'mate'; if (t > 17) this.once('mate'); }
+      else if (push ? !h.nudge : !h.move || (t < 9 && !h.push)) key = MOVE[store.control];
+      else if (push && !h.hold && this.hintT > 3) { key = 'hold'; if (this.hintT > 11) { this.once('hold'); this.hintT = 0; } }
       else if (!h.push) { key = 'push'; if (m.n && near < 6 && flock.sheep.filter((s) => s.stress > 0.2).length > 3) { this.pushT = (this.pushT || 0) + dt; if (this.pushT > 5) { this.once('push'); this.hintT = 0; } } }
-      else if (!leads && !h.speed) { key = this.hintT > 4 ? 'speed' : null; if (this.hintT > 11) { this.once('speed'); this.hintT = 0; } }
+      else if (!push && !h.speed) { key = this.hintT > 4 ? 'speed' : null; if (this.hintT > 11) { this.once('speed'); this.hintT = 0; } }
       else if (!h.rest) { key = this.hintT > 9 ? 'rest' : null; if (this.hintT > 18 || (key && dog.pose === 'lie')) { this.once('rest'); this.hintT = 0; } }
       else if (!h.pen && m.n > 3 && land.goalDist(m.x, m.z) < 34) { key = 'pen'; this.penT = (this.penT || 0) + dt; if (this.penT > 7) this.once('pen'); }
       else if (!h.stray && flock.home > 0 && flock.strays.some((s) => Math.hypot(s.x - dog.x, s.z - dog.z) > 26) && m.n < 5) { key = 'stray'; this.strayT = (this.strayT || 0) + dt; if (this.strayT > 9) this.once('stray'); }

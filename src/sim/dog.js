@@ -1,4 +1,4 @@
-// Pip. Either led directly, with the speed the finger has right now, or sent to a point:
+// Pip. Either given a push, which he runs out in that direction, or sent to a point:
 // near means creep, far means run, and like a real collie the dog then swings around the flock instead of ploughing through it.
 import { clamp, lerp, smooth, damp, angleDelta } from '../core.js';
 import { Land } from '../world/land.js';
@@ -11,7 +11,7 @@ export class Dog {
     this.pace = pace;
     Object.assign(this, { x, z, y: land.ground(x, z), vx: 0, vz: 0, heading: -Math.PI / 2, speed: 0, turn: 0, phase: 0 });
     this.target = null;      // {x, z}
-    this.lead = null;        // {x, z} in m/s: the player's hand moves him directly
+    this.run = null;         // a push still being run out: direction x, z, pace v in m/s, metres left, seconds since
     this.held = false;       // finger still down
     this.idle = 0;           // seconds without anything to do
     this.pose = 'stand';     // stand, lie, sit
@@ -27,13 +27,25 @@ export class Dog {
 
   /** gain 0..1: how eager; derived from finger distance by the caller, or null for automatic. */
   go(x, z, held) {
-    this.lead = null;
+    this.run = null;
     this.target = { x, z };
     this.held = held;
     this.idle = 0;
   }
   release() { this.held = false; }
-  halt() { this.lead = this.target = null; }
+  halt() { this.run = this.target = null; }
+  /** A push from the player: off he goes at once, v m/s fast and `left` metres far. A new push replaces the old one. */
+  push(x, z, v, left, first = false) {
+    const r = this.run, along = r ? r.x * x + r.z * z : -1, sharp = !r || this.vx * x + this.vz * z < 0;
+    if (r && !first && along > 0) { // small changes of direction are mostly tremble and count little, real turns count fully
+      const k = lerp(0.07, 0.6, smooth(0.985, 0.6, along));
+      x = lerp(r.x, x, k); z = lerp(r.z, z, k);
+      const l = Math.hypot(x, z); x /= l; z /= l;
+    }
+    this.run = { x, z, v, left, t: first || sharp ? 0 : this.run.t, live: 0 };
+    this.target = null;
+    this.idle = 0;
+  }
   bark() {
     if (this.barkT < 0.45) return false;
     this.barkT = 0;
@@ -45,9 +57,14 @@ export class Dog {
     const land = this.land, o = this._o || (this._o = {});
     this.barkT += dt;
     let want = 0, dx = 0, dz = 0;
-    if (this.lead) {
-      want = Math.hypot(this.lead.x, this.lead.z);
-      if (want > 0.05) { dx = this.lead.x / want; dz = this.lead.z / want; } else want = 0;
+    if (this.run) {
+      const r = this.run;
+      r.t += dt; r.live += dt;
+      dx = r.x; dz = r.z;
+      want = Math.min(r.v, 0.9 + r.left * 1.25); // eases out over the last metres
+      if (r.live > 0.15) want = Math.min(want, this.#respect(dx, dz, flock));
+      r.left -= Math.max(this.speed, want * 0.4) * dt; // a push against a rock is spent as well
+      if (r.left < 0.2) this.run = null;
     }
     else if (this.target) {
       dx = this.target.x - this.x;
@@ -88,7 +105,8 @@ export class Dog {
     this.swim = lerp(this.swim, depth > 0.25 ? 1 : 0, damp(6, dt));
     if (depth > 0.1) want *= 0.62;
 
-    const acc = damp(this.lead ? (this.hop > 0 ? 0 : 26) : want > this.speed ? 4.2 : 6, dt); // led by hand he answers at once, but not in mid-leap
+    // a fresh push is answered at once, after that he runs with some weight and rounds off his turns
+    const acc = damp(this.run ? (this.hop > 0 ? 0 : lerp(15, 5.5, smooth(0.12, 0.45, this.run.t))) : want > this.speed ? 4.2 : 6, dt);
     this.vx += (dx * want - this.vx) * acc;
     this.vz += (dz * want - this.vz) * acc;
     this.speed = Math.hypot(this.vx, this.vz);
@@ -124,7 +142,7 @@ export class Dog {
 
     if (this.speed > 0.15) {
       const h = Math.atan2(this.vz, this.vx), dh = angleDelta(this.heading, h);
-      this.heading += dh * damp(this.lead ? 9 + this.speed : 4 + this.speed * 0.9, dt);
+      this.heading += dh * damp((this.run?.t < 0.3 ? 9 : 4) + this.speed * 0.9, dt);
       this.turn = lerp(this.turn, clamp(dh * 1.4, -1, 1), damp(6, dt));
     } else this.turn = lerp(this.turn, 0, damp(5, dt));
     this.phase += dt * (1.5 + this.speed * 2.15) * (this.speed > 0.1 ? 1 : 0);
@@ -137,6 +155,16 @@ export class Dog {
     const base = this.pose === 'lie' ? 0.10 : this.pose === 'sit' ? 0.05 : lerp(0.55, 1, smooth(1.5, 8.5, this.speed));
     this.pressure = lerp(this.pressure, base, damp(this.pose === 'lie' ? 1.1 : 4, dt));
     this.wag = lerp(this.wag, finished ? 1 : 0, damp(1.5, dt));
+  }
+
+  /** Running out a push he does not dash into the middle of the flock, which would scatter it, but checks his pace. */
+  #respect(dx, dz, flock) {
+    let v = Infinity;
+    for (const g of flock?.groups || []) {
+      const cx = g.x - this.x, cz = g.z - this.z, d = Math.hypot(cx, cz) || 1;
+      if (g.n > 2 && (cx * dx + cz * dz) / d > 0.5) v = Math.min(v, lerp(DOG.trot * 0.8, DOG.run * 1.2, smooth(3, 13, d - Math.min(g.r, 16))));
+    }
+    return v;
   }
 
   /** Bend the way around bunches of sheep when the goal lies behind them. */
