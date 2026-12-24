@@ -19,8 +19,8 @@ import { LEVELS, byId } from './levels/index.js';
 import { clamp, damp, lerp, smooth, noise2 } from './core.js';
 
 const PIXELS = [1.0, 1.5, 2.0]; // device pixel ratio caps per quality
-const MOVE = { swipe: 'swipe', finger: 'move', stick: 'stick' };
-const REACH = 1.2; // Pip runs a little further than the finger did
+const MOVE = { direct: 'lead', finger: 'move', stick: 'stick' };
+const FAST = 16;  // m/s, as quick as the hand can make him
 const FACE = { dark: [0.035, 0.032, 0.03], light: [0.72, 0.62, 0.48] };
 
 export class Game {
@@ -50,10 +50,6 @@ export class Game {
     });
     this.input = new Input(canvas, {
       any: () => { this.ui.wake(); this.rig.hurry(); if (this.state === 'play') this.ui.dismissCard(); this.unlock(); }, release: () => this.dog?.release(), tap: (x, y) => this.tap(x, y), bark: () => this.bark(),
-      swipeStart: () => { if (this.#free()) { this.dog.halt(); this.dog.held = true; this.way = 0; } },
-      swipe: (dx, dy, v, young) => this.#swipe(dx, dy, v, young),
-      swipeEnd: (ux, uy, v, straight) => this.#swing(ux, uy, v, straight),
-      swipeCancel: (young) => { if (young && this.#free()) this.dog.halt(); },
       pause: () => (this.state === 'pause' ? this.resume() : this.pause()),
       zoom: (k) => { if (this.state === 'play') { this.rig.zoom = clamp(this.rig.zoom * k, 0.55, this.mate ? 2.3 : 1.8); this.once('zoom'); } },
       turn: (a) => { if (this.state === 'play') this.rig.yawWish += a; },
@@ -62,7 +58,6 @@ export class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(); if (this.state === 'play' && !this.debug) this.pause(); } else this.audio.resume(); });
     addEventListener('pointerdown', () => this.unlock(), { capture: true });
     this.ring = this.#ring();
-    this.trail = this.#trail();
     this.settings();
     this.resize();
   }
@@ -108,7 +103,7 @@ export class Game {
     for (const s of this.flock.sheep) s.tint = [...(s.dark ? FACE.dark : FACE.light), s.mark];
     this.herd = new Herd(sheepBody([0.082, 0.07, 0.06][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
     this.herdFar = new Herd(sheepBody([0.12, 0.105, 0.095][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
-    w.scene.add(this.herd.mesh, this.herdFar.mesh, this.ring, this.trail);
+    w.scene.add(this.herd.mesh, this.herdFar.mesh, this.ring);
     w.ground.setDensity(this.ease.now[1]);
     this.life = new Life(w);
     w.scene.add(this.life.group);
@@ -175,7 +170,7 @@ export class Game {
     document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
   }
 
-  pause() { if (this.state !== 'play' || this.busy) return; this.state = 'pause'; this.halted = true; this.dog.release(); this.ui.show('pause'); }
+  pause() { if (this.state !== 'play' || this.busy) return; this.state = 'pause'; this.halted = true; this.dog.halt(); this.dog.release(); this.ui.show('pause'); }
   resume() {
     if (this.state !== 'pause') return;
     if (this.reloadOnResume) { this.play(this.world.level.id); return; }
@@ -195,7 +190,6 @@ export class Game {
 
   tap(nx, ny) {
     if (!this.#free()) return;
-    if (store.control === 'swipe') this.dog.halt(); // like putting a finger on a rolling ball
     // a tap on the resting dog is a pat on the head
     if (this.mate) {
       const m = this.mate, q = this.rig.project(m.x, m.y + 0.7, m.z);
@@ -244,11 +238,11 @@ export class Game {
     return mesh;
   }
   #drawRing(dt) {
-    const r = this.ring, t = this.dog.target, on = t && !this.dog.path.length && this.state === 'play' && (this.dog.held || this.dog.speed > 0.4);
+    const r = this.ring, hand = this.input.hand && !this.rig.tour, t = hand ? this.dog : this.dog.target, on = t && this.state === 'play' && (this.dog.held || this.dog.speed > 0.4);
     r.material.opacity = lerp(r.material.opacity, on ? 0.34 : 0, damp(on ? 9 : 4, dt));
     r.visible = r.material.opacity > 0.01;
     if (!r.visible || !t) return;
-    const p = r.geometry.attributes.position, n = p.count / 2, R = 0.62 + 0.06 * Math.sin(this.time * 4);
+    const p = r.geometry.attributes.position, n = p.count / 2, R = (hand ? 0.95 : 0.62) + 0.06 * Math.sin(this.time * 4);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       for (const [k, q] of [[0, R], [1, R + 0.09]]) { const x = t.x + c * q, z = t.z + s * q; p.setXYZ(i * 2 + k, x, Math.max(this.land.ground(x, z), this.land.water(x, z)) + 0.09, z); }
@@ -256,39 +250,10 @@ export class Game {
     p.needsUpdate = true;
   }
 
-  /** The swiped way, lying in the grass until Pip has run it. */
-  #trail() {
-    const n = 90, g = new THREE.BufferGeometry(), idx = [];
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 8).fill(1), 4));
-    for (let i = 0; i < n - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    g.setIndex(idx);
-    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#fffbe6', transparent: true, opacity: 0, vertexColors: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 4;
-    return mesh;
-  }
-  #drawTrail(dt) {
-    const r = this.trail, d = this.dog, P = d.path, on = P.length > 1 && this.state === 'play';
-    r.material.opacity = lerp(r.material.opacity, on ? 0.62 : 0, damp(on ? 12 : 7, dt));
-    r.visible = r.material.opacity > 0.01;
-    if (!r.visible || !on) return;
-    const pos = r.geometry.attributes.position, col = r.geometry.attributes.color, n = Math.min(P.length + 1, 90), w = 0.0032 * this.rig.dist;
-    const at = (i) => (i <= 0 ? d : P[Math.min(i, n - 1) - 1]);
-    for (let i = 0; i < n; i++) {
-      const a = at(i - 1), b = at(i), c = at(i + 1), dx = c.x - a.x, dz = c.z - a.z, l = Math.hypot(dx, dz) || 1;
-      const x = i && i < n - 1 ? (a.x + b.x * 2 + c.x) / 4 : b.x, z = i && i < n - 1 ? (a.z + b.z * 2 + c.z) / 4 : b.z, k = i / (n - 1), e = w * (1.25 - 0.8 * k);
-      const y = Math.max(this.land.ground(x, z), this.land.water(x, z)) + 0.22;
-      pos.setXYZ(i * 2, x - (dz / l) * e, y, z + (dx / l) * e); pos.setXYZ(i * 2 + 1, x + (dz / l) * e, y, z - (dx / l) * e);
-      const o = smooth(0, 2, i) * (1 - 0.75 * k); col.setW(i * 2, o); col.setW(i * 2 + 1, o);
-    }
-    r.geometry.setDrawRange(0, (n - 1) * 6);
-    pos.needsUpdate = col.needsUpdate = true;
-  }
-
-  #steer() {
+  #steer(dt) {
     const d = this.dog, i = this.input, yaw = this.rig.realYaw || 0;
-    if (i.stroke) { if (!i.stroke.on && performance.now() - i.down.t > 220) d.halt(); return; }
+    if (store.control === 'direct') this.#lead(dt);
+    if (i.hand) return;
     if (i.point) {
       this.rig.pick(...i.point, this.land, this.pickAt);
       d.go(this.pickAt.x, this.pickAt.z, true);
@@ -309,25 +274,34 @@ export class Game {
   /** Is Pip listening? Not while the opening flight is on. */
   #free() { return this.state === 'play' && !this.halted && !this.rig.tour; }
 
-  #swipe(dx, dy, pace, young) {
-    if (!this.#free()) return;
-    const d = this.dog, [x, z] = this.rig.onGround(dx, dy, d), l = Math.hypot(dx, dy);
+  /**
+   * The finger leads Pip: its movement right now is his movement right now. Slow travel is matched on the
+   * ground, quick travel levels off at what a very fast dog can do. Nothing is stored up for later.
+   */
+  #lead(dt) {
+    const d = this.dog, i = this.input, v = (this.led ||= { x: 0, y: 0, still: 9 });
+    if (!i.hand) { // lifted: he runs out within a few steps, so the next stroke can follow on
+      if (!d.lead) return;
+      const k = Math.exp(-dt / 0.22);
+      d.lead.x *= k; d.lead.z *= k;
+      d.held = false;
+      Object.assign(v, { x: 0, y: 0, still: 9 });
+      if (Math.hypot(d.lead.x, d.lead.z) < 0.5) d.lead = null;
+      return;
+    }
+    const { dx, dy, rim } = i.travel(), l = Math.hypot(dx, dy);
+    v.still = l ? 0 : v.still + dt;
+    if (rim && !l && d.lead) return; // no room left on the glass: he keeps going until the finger turns or lifts
+    const k = damp(24, dt);
+    v.x += (dx / dt - v.x) * k; v.y += (dy / dt - v.y) * k;
+    const [x, z] = this.rig.onGround(v.x, v.y, d), raw = Math.hypot(x, z), go = FAST * Math.tanh((raw * 1.15) / FAST);
+    if (go < 0.15 && v.still > 0.1) { d.lead = null; d.held = v.still < 1.5; return; } // a resting finger lets him lie down too
+    d.target = null;
     d.held = true;
-    const v = this.#pace(pace * (1 + 0.35 * (Math.abs(dy) / l))); // up and down there is less room to swing
-    if (young) for (const p of d.path) p.v = Math.max(p.v, v); // the finger needs a moment to get going, a flick is meant as a whole
-    if (d.path.length < 70) d.step(x * REACH, z * REACH, v);
-    this.way = (this.way || 0) + Math.hypot(x, z);
-    if (this.way > 9) this.once('swipe');
-  }
-  /** Finger pace in screen heights per second to metres per second: stalk, trot, run. */
-  #pace(u) { return u < 1 ? lerp(1.5, 5.4, smooth(0.15, 1, u)) : lerp(5.4, 11.2, smooth(1, 2.8, u)); }
-
-  #swing(ux, uy, pace, straight) {
-    if (!this.#free() || !this.dog.path.length) return;
-    const far = Math.min(15, (this.way || 0) * 0.75) * smooth(0.8, 3, pace) * smooth(0.86, 0.97, straight);
-    if (far < 1) return;
-    const [x, z] = this.rig.onGround(ux, uy, this.dog), l = Math.hypot(x, z) || 1;
-    this.dog.step((x / l) * far, (z / l) * far, this.#pace(pace));
+    d.idle = 0;
+    d.lead = { x: (x / (raw || 1)) * go, z: (z / (raw || 1)) * go };
+    this.way = (this.way || 0) + go * dt;
+    if (this.way > 14) this.once('lead');
   }
 
   #touring() {
@@ -349,7 +323,7 @@ export class Game {
   step(dt) {
     this.time += dt;
     const { dog, flock, land, world, rig } = this, level = world.level, playing = this.state === 'play' && !rig.tour;
-    if (playing) { this.played += dt; this.#steer(); }
+    if (playing) { this.played += dt; this.#steer(dt); } else dog.lead = null;
     if (this.state === 'title') { // Pip works quietly on his own behind the signpost
       if (Math.sin(this.time * 0.16) > -0.2) autopilot(dog, flock, land, this.pilot); else { dog.target = null; dog.release(); }
       if (dog.target) { const dx = dog.target.x - dog.x, dz = dog.target.z - dog.z, l = Math.hypot(dx, dz); if (l > 4.5) { dog.target.x = dog.x + (dx / l) * 4.5; dog.target.z = dog.z + (dz / l) * 4.5; } }
@@ -392,7 +366,7 @@ export class Game {
     this.mood = this.state === 'title' ? 0.8 : lerp(this.mood, wish, damp(0.12, dt));
     world.setMood(this.mood);
 
-    rig.update(dt, { dog, flock, land, title: this.state === 'title', done: this.state === 'done', calm: playing && dog.idle > 11 ? smooth(11, 20, dog.idle) : 0 });
+    rig.update(dt, { dog, flock, land, led: Boolean(dog.lead), title: this.state === 'title', done: this.state === 'done', calm: playing && dog.idle > 11 ? smooth(11, 20, dog.idle) : 0 });
     if (this.touring) {
       const g = land.goal, q = rig.tour && (rig.k || 0) < 0.6 && rig.project(g.x, land.ground(g.x, g.z), g.z);
       this.ui.pinAt(q && q.z < 1 ? q : null);
@@ -407,7 +381,6 @@ export class Game {
     this.herdFar.update(rig.cam, near);
     this.life.update(dt, dog, flock, this.finished);
     this.#drawRing(dt);
-    this.#drawTrail(dt);
 
     const w = G.uWindT.value, F = rig.focus;
     const gust = smooth(0.32, 0.78, noise2(F.x * 0.04 - w * 0.09, F.z * 0.04 - w * 0.06) * 0.7 + noise2(w * 0.3, 7) * 0.3);
@@ -441,7 +414,7 @@ export class Game {
 
   /** Help appears only when somebody seems to need it, and only once. */
   #hints(dt) {
-    const swipes = store.control === 'swipe', h = store.hints, { dog, flock, land } = this, m = flock.main;
+    const leads = store.control === 'direct', h = store.hints, { dog, flock, land } = this, m = flock.main;
     this.hintT += dt;
     let key = null;
     const near = Math.hypot(m.x - dog.x, m.z - dog.z) - m.r, t = this.played;
@@ -449,12 +422,12 @@ export class Game {
     const alone = Math.min(...flock.groups.map((g) => Math.hypot(g.x - dog.x, g.z - dog.z) - g.r));
     if (alone < 14) this.met = true;
     this.awayT = this.met && alone > 32 && alone < Infinity && (h.lost || 0) < 3 && !this.finished ? (this.awayT || 0) + dt : 0;
-    if (!this.finished && t > (swipes && !h.swipe ? 1 : 6)) {
-      if (this.mate && !h.mate && (h.swipe || !swipes)) { key = 'mate'; if (t > 17) this.once('mate'); }
-      else if (swipes ? !h.swipe : !h.move || (t < 9 && !h.push)) key = MOVE[store.control];
-      else if (swipes && !h.arc && this.hintT > 3) { key = 'arc'; if (this.hintT > 11) { this.once('arc'); this.hintT = 0; } }
+    if (!this.finished && t > (leads && !h.lead ? 1 : 6)) {
+      if (this.mate && !h.mate && (h.lead || !leads)) { key = 'mate'; if (t > 17) this.once('mate'); }
+      else if (leads ? !h.lead : !h.move || (t < 9 && !h.push)) key = MOVE[store.control];
+      else if (leads && !h.round && this.hintT > 3) { key = 'round'; if (this.hintT > 11) { this.once('round'); this.hintT = 0; } }
       else if (!h.push) { key = 'push'; if (m.n && near < 6 && flock.sheep.filter((s) => s.stress > 0.2).length > 3) { this.pushT = (this.pushT || 0) + dt; if (this.pushT > 5) { this.once('push'); this.hintT = 0; } } }
-      else if (!swipes && !h.speed) { key = this.hintT > 4 ? 'speed' : null; if (this.hintT > 11) { this.once('speed'); this.hintT = 0; } }
+      else if (!leads && !h.speed) { key = this.hintT > 4 ? 'speed' : null; if (this.hintT > 11) { this.once('speed'); this.hintT = 0; } }
       else if (!h.rest) { key = this.hintT > 9 ? 'rest' : null; if (this.hintT > 18 || (key && dog.pose === 'lie')) { this.once('rest'); this.hintT = 0; } }
       else if (!h.pen && m.n > 3 && land.goalDist(m.x, m.z) < 34) { key = 'pen'; this.penT = (this.penT || 0) + dt; if (this.penT > 7) this.once('pen'); }
       else if (!h.stray && flock.home > 0 && flock.strays.some((s) => Math.hypot(s.x - dog.x, s.z - dog.z) > 26) && m.n < 5) { key = 'stray'; this.strayT = (this.strayT || 0) + dt; if (this.strayT > 9) this.once('stray'); }
@@ -523,7 +496,7 @@ export class Game {
     G.uFocus.value.set(a ? a.x : best.x, 0, a ? a.z : best.z, dist);
     if (a && dist < 20) this.world.sky.follow(a.x, a.y, a.z, 24);
     const hero = G.uHero.value.y; G.uHero.value.y = -999;
-    this.ring.visible = this.trail.visible = false;
+    this.ring.visible = false;
     const fog = G.uFog.value.clone(); // a clearer view for the picture
     if (a && dist < 20) { G.uFog.value.x *= 0.5; G.uFog.value.z *= 0.2; }
     r.setViewport(0, 0, (W * k) / pr, (H * k) / pr);

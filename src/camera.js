@@ -53,7 +53,7 @@ export class Rig {
 
   snap(x, y, z) { this.focus.set(x, y, z); this.first = true; }
 
-  update(dt, { dog, flock, land, calm = 0, title = false, done = false }) {
+  update(dt, { dog, flock, land, calm = 0, led = false, title = false, done = false }) {
     let x = dog.x, z = dog.z, spread = 0;
     const m = flock.main, d = Math.hypot(m.x - x, m.z - z);
     if (m.n && !done) {
@@ -62,7 +62,9 @@ export class Rig {
       spread = Math.min(d, 34) * smooth(48, 30, d) + Math.min(m.r, 15) * 0.7;
     }
     if (done) { const c = flock.sheep, n = c.length; x = lerp(dog.x, c.reduce((a, s) => a + s.x, 0) / n, 0.6); z = lerp(dog.z, c.reduce((a, s) => a + s.z, 0) / n, 0.6); }
-    x += dog.vx * 0.35; z += dog.vz * 0.35;
+    // looking ahead would pull the picture along under the finger, so led by hand he is seen to move first
+    this.ahead = lerp(this.ahead ?? 0.35, led ? 0 : 0.35, damp(led ? 12 : 1.5, dt));
+    x += dog.vx * this.ahead; z += dog.vz * this.ahead;
     if (this.glance) {
       const g = this.glance;
       g.t += dt;
@@ -70,7 +72,7 @@ export class Rig {
       x = lerp(x, g.s.x, k); z = lerp(z, g.s.z, k);
       if (g.t > 3.6) this.glance = null;
     }
-    const f = this.first ? 1 : damp(this.glance ? 3.2 : 1.9, dt);
+    const f = this.first ? 1 : damp(this.glance ? 3.2 : 1.1 + this.ahead * 2.3, dt);
     this.focus.x += (x - this.focus.x) * f;
     this.focus.z += (z - this.focus.z) * f;
     this.focus.y += (land.ground(this.focus.x, this.focus.z) - this.focus.y) * (this.first ? 1 : damp(1.4, dt));

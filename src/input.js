@@ -1,5 +1,6 @@
-// Touch, mouse and keyboard. One finger swipes the way Pip shall run, two fingers zoom and turn the view.
-// Two older ways to steer stay in the settings: pointing at a spot, and a thumbstick.
+// Touch, mouse and keyboard. One finger leads Pip like a trackpad leads a pointer:
+// wherever it moves on the screen, he moves the same way at the same moment. Two fingers zoom and turn.
+// Two other ways to steer stay in the settings: pointing at a spot, and a thumbstick.
 import { clamp } from './core.js';
 import { store } from './ui/store.js';
 
@@ -10,7 +11,7 @@ export class Input {
     this.keys = new Set();
     this.point = null;   // current leading finger in normalised device coordinates
     this.stick = null;
-    this.stroke = null;  // the swipe being drawn
+    this.hand = null;    // finger leading the dog: its place, and the travel not yet handed on
     const ndc = (e) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2];
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button === 2) { this.turning = [e.clientX, e.clientY]; return; }
@@ -19,12 +20,11 @@ export class Input {
       this.on.any();
       if (this.p.size === 1) {
         this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
-        if (store.control === 'swipe') this.#begin(e);
+        if (store.control === 'direct') this.hand = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
         else if (store.control === 'stick' && e.pointerType !== 'mouse') this.stick = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
         else this.point = ndc(e);
       } else {
-        if (this.stroke) this.on.swipeCancel(performance.now() - this.down.t < 250);
-        this.point = this.stick = this.stroke = null;
+        this.point = this.stick = this.hand = null;
         this.on.release(true);
         this.pinch = this.#pinch();
       }
@@ -40,8 +40,10 @@ export class Input {
         this.on.zoom(this.pinch.d / Math.max(20, q.d));
         this.on.turn(da + (q.x - this.pinch.x) * -0.0028);
         this.pinch = q;
-      } else if (this.stroke) this.#draw(e);
-      else if (this.stick) {
+      } else if (this.hand) {
+        const h = this.hand;
+        h.dx += e.clientX - h.x; h.dy += e.clientY - h.y; h.x = e.clientX; h.y = e.clientY;
+      } else if (this.stick) {
         const R = innerHeight * 0.13, dx = (e.clientX - this.stick.x) / R, dy = (e.clientY - this.stick.y) / R, l = Math.hypot(dx, dy) || 1, k = Math.min(1, l) / l;
         this.stick.dx = dx * k; this.stick.dy = dy * k;
       } else if (this.point) this.point = ndc(e);
@@ -52,10 +54,9 @@ export class Input {
       if (this.p.size < 2) this.pinch = null;
       if (this.p.size) return;
       const tap = this.down && performance.now() - this.down.t < 260 && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 14;
-      if (this.stroke?.on) { if (e.type === 'pointerup') this.#end(e); }
-      else if (tap && (this.point || this.stick || this.stroke)) this.on.tap(...ndc(e));
-      const led = this.point || this.stick || this.stroke;
-      this.point = this.stick = this.stroke = null;
+      if (tap && (this.point || this.stick || this.hand)) this.on.tap(...ndc(e));
+      const led = this.point || this.stick || this.hand;
+      this.point = this.stick = this.hand = null;
       if (led) this.on.release(false);
     };
     canvas.addEventListener('pointerup', up);
@@ -73,38 +74,21 @@ export class Input {
       this.keys.add(e.code);
     });
     addEventListener('keyup', (e) => { this.keys.delete(e.code); });
-    addEventListener('blur', () => { this.keys.clear(); this.p.clear(); this.point = this.stick = this.stroke = null; this.on.release(true); });
-  }
-
-  // ---- swiping: every bit of finger travel is handed on as a bit of way, with its pace -------
-
-  #begin(e) { this.stroke = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: e.timeStamp, t0: e.timeStamp, len: 0, v: 0, on: false, trace: [] }; }
-
-  #draw(e) {
-    const s = this.stroke, dx = e.clientX - s.x, dy = e.clientY - s.y, l = Math.hypot(dx, dy);
-    if (l < (s.on ? 5 : 9)) return;
-    const dt = Math.max(4, e.timeStamp - s.t) / 1000, v = l / dt / innerHeight; // pace in screen heights per second
-    s.v = s.on ? s.v + (v - s.v) * clamp(dt / 0.07, 0.15, 0.7) : v;
-    if (!s.on) { s.on = true; this.on.swipeStart(); }
-    s.len += l;
-    s.x = e.clientX; s.y = e.clientY; s.t = e.timeStamp;
-    s.trace.push([s.x, s.y, s.t]);
-    if (s.trace.length > 12) s.trace.shift();
-    this.on.swipe(dx, dy, s.v, e.timeStamp - s.t0 < 300);
-  }
-
-  /** Lifting the finger in full swing lets Pip run on a little, unless it was a curve. */
-  #end(e) {
-    const s = this.stroke;
-    if (e.timeStamp - s.t > 90) return;
-    const a = s.trace.find((q) => e.timeStamp - q[2] < 110) || s.trace[0], dx = s.x - a[0], dy = s.y - a[1], l = Math.hypot(dx, dy);
-    const [ux, uy] = l > 4 ? [dx / l, dy / l] : [(s.x - s.x0) / s.len, (s.y - s.y0) / s.len];
-    this.on.swipeEnd(ux, uy, s.v, Math.hypot(s.x - s.x0, s.y - s.y0) / s.len);
+    addEventListener('blur', () => { this.keys.clear(); this.p.clear(); this.point = this.stick = this.hand = null; this.on.release(true); });
   }
 
   #pinch() {
     const [a, b] = [...this.p.values()];
     return { d: Math.hypot(b[0] - a[0], b[1] - a[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2 };
+  }
+
+  /** Finger travel in pixels since the last call, and which way it is pushing against the rim of the screen. */
+  travel() {
+    const h = this.hand, out = [h.dx, h.dy], rim = 0.06 * innerHeight;
+    if (h.dx || h.dy) h.last = out;
+    h.dx = h.dy = 0;
+    const [x, y] = h.last || out, side = (at, size, d) => (at < rim && d < 0) || (at > size - rim && d > 0);
+    return { dx: out[0], dy: out[1], rim: Math.abs(x) > Math.abs(y) ? side(h.x, innerWidth, x) : side(h.y, innerHeight, y) };
   }
 
   /** Screen-space direction from stick or keys, or null. */
