@@ -35,7 +35,7 @@ export class UI {
     this.compass.ariaLabel = L.compass;
     this.hintBox = el('div', 'hint');
     this.stick = el('div', 'stick', '<i></i>');
-    this.demo = el('div', 'demo', `<b>${ICON.bark}</b><i></i>`); // finger and dog, moving as one
+    this.demo = el('div', 'demo', `<b>${ICON.bark}</b><i></i>`); // a short push of the finger, a long run of the dog
     hud.append(this.count, this.pauseBtn, this.barkBtn, this.compass, this.hintBox, this.stick, this.demo);
     this.toast = el('button', 'toast');
     this.card = el('div', 'arrive');
@@ -166,7 +166,7 @@ export class UI {
     this.hintKey = key;
     if (text) this.hintBox.textContent = text;
     this.hintBox.classList.toggle('on', Boolean(text));
-    this.demo.classList.toggle('on', key === 'lead');
+    this.demo.classList.toggle('on', key === 'nudge');
     this.compass.classList.toggle('look', key === 'lost' || key === 'stray');
   }
 

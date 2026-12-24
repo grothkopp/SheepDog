@@ -1,5 +1,5 @@
-// Touch, mouse and keyboard. One finger leads Pip like a trackpad leads a pointer:
-// wherever it moves on the screen, he moves the same way at the same moment. Two fingers zoom and turn.
+// Touch, mouse and keyboard. One finger gives Pip a push, anywhere on the screen:
+// he sets off that way at once and runs it out. Two fingers zoom and turn the view.
 // Two other ways to steer stay in the settings: pointing at a spot, and a thumbstick.
 import { clamp } from './core.js';
 import { store } from './ui/store.js';
@@ -11,7 +11,8 @@ export class Input {
     this.keys = new Set();
     this.point = null;   // current leading finger in normalised device coordinates
     this.stick = null;
-    this.hand = null;    // finger leading the dog: its place, and the travel not yet handed on
+    this.hand = null;    // finger pushing the dog: where it was and when
+    this.flung = null;   // the same after lifting, until its last movement has been handed on
     const ndc = (e) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2];
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button === 2) { this.turning = [e.clientX, e.clientY]; return; }
@@ -20,10 +21,11 @@ export class Input {
       this.on.any();
       if (this.p.size === 1) {
         this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
-        if (store.control === 'direct') this.hand = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+        if (store.control === 'direct') this.hand = { at: [[e.clientX, e.clientY, e.timeStamp]], len: 0, u: 0, news: false };
         else if (store.control === 'stick' && e.pointerType !== 'mouse') this.stick = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
         else this.point = ndc(e);
       } else {
+        if (this.hand && performance.now() - this.down.t < 250) this.on.still(); // it was the start of a pinch
         this.point = this.stick = this.hand = null;
         this.on.release(true);
         this.pinch = this.#pinch();
@@ -42,7 +44,11 @@ export class Input {
         this.pinch = q;
       } else if (this.hand) {
         const h = this.hand;
-        h.dx += e.clientX - h.x; h.dy += e.clientY - h.y; h.x = e.clientX; h.y = e.clientY;
+        const p = h.at.at(-1);
+        h.len += Math.hypot(e.clientX - p[0], e.clientY - p[1]);
+        h.at.push([e.clientX, e.clientY, e.timeStamp]);
+        if (h.at.length > 40) h.at.shift();
+        h.news = true;
       } else if (this.stick) {
         const R = innerHeight * 0.13, dx = (e.clientX - this.stick.x) / R, dy = (e.clientY - this.stick.y) / R, l = Math.hypot(dx, dy) || 1, k = Math.min(1, l) / l;
         this.stick.dx = dx * k; this.stick.dy = dy * k;
@@ -53,9 +59,10 @@ export class Input {
       if (!this.p.delete(e.pointerId)) return;
       if (this.p.size < 2) this.pinch = null;
       if (this.p.size) return;
-      const tap = this.down && performance.now() - this.down.t < 260 && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 14;
+      const tap = this.down && performance.now() - this.down.t < 260 && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 14 && !(this.hand?.len > 8);
       if (tap && (this.point || this.stick || this.hand)) this.on.tap(...ndc(e));
       const led = this.point || this.stick || this.hand;
+      if (this.hand?.news) this.flung = this.hand; // a quick flick can be over before the next frame
       this.point = this.stick = this.hand = null;
       if (led) this.on.release(false);
     };
@@ -82,13 +89,26 @@ export class Input {
     return { d: Math.hypot(b[0] - a[0], b[1] - a[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2 };
   }
 
-  /** Finger travel in pixels since the last call, and which way it is pushing against the rim of the screen. */
-  travel() {
-    const h = this.hand, out = [h.dx, h.dy], rim = 0.06 * innerHeight;
-    if (h.dx || h.dy) h.last = out;
-    h.dx = h.dy = 0;
-    const [x, y] = h.last || out, side = (at, size, d) => (at < rim && d < 0) || (at > size - rim && d > 0);
-    return { dx: out[0], dy: out[1], rim: Math.abs(x) > Math.abs(y) ? side(h.x, innerWidth, x) : side(h.y, innerHeight, y) };
+  /**
+   * What the finger has done since the last call: direction on the screen, strength in screen heights per
+   * second and length of the stroke. The direction is read over a good stretch of the way, further back the
+   * slower the finger is, so a trembling hand still points one way.
+   */
+  stroke() {
+    const h = this.hand || this.flung;
+    this.flung = null;
+    if (!h?.news) return null;
+    h.news = false;
+    const [x, y, t] = h.at.at(-1);
+    const from = (ms, px) => { let a = h.at[0]; for (const q of h.at) { if (t - q[2] < ms && Math.hypot(x - q[0], y - q[1]) < px) break; a = q; } return a; };
+    const a = from(320, 48), b = from(100, 1e4), dx = x - a[0], dy = y - a[1], l = Math.hypot(dx, dy);
+    if (h.len < 6 || l < 5) return null;
+    const v = Math.hypot(x - b[0], y - b[1]) / clamp(t - b[2], 16, 110) * 1000 / innerHeight;
+    h.u = Math.max(v, h.u * Math.exp(-(t - (h.t ?? t)) / 300)); // the finger slows before it lifts, the push does not
+    h.t = t;
+    const first = !h.on;
+    h.on = true;
+    return { dx: dx / l, dy: dy / l, u: h.u, len: h.len, first, young: t - h.at[0][2] < 160 };
   }
 
   /** Screen-space direction from stick or keys, or null. */

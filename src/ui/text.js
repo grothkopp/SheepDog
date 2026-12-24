@@ -12,9 +12,9 @@ const T = {
     sheep: 'Schafe', play: 'Losgehen', resume: 'Weiter', restart: 'Neu beginnen', map: 'Zum Wegweiser', sound: 'Geräusche', music: 'Musik', on: 'an', off: 'aus',
     language: 'Sprache', album: 'Fotos', albumEmpty: 'Noch keine Fotos. Wenn dir unterwegs ein Tier begegnet, landet hier ein Bild davon.', close: 'Zurück',
     done: 'That’ll do, Pip.', doneTwo: 'That’ll do, you two.', doneSub: (n) => `Alle ${n} sind da.`, next: 'Nächster Weg', stay: 'Noch bleiben', rotate: 'Dreh dein Handy quer, dann ist mehr Himmel da.',
-    loading: 'Der Nebel zieht auf …', bark: 'Bellen', pause: 'Pause', compass: 'Wo sind die anderen?', start: 'Antippen', control: 'Steuerung', steer: { direct: 'Direkt', finger: 'Finger zeigt', stick: 'Daumenstick' }, quality: 'Grafik', q: ['sparsam', 'mittel', 'schön'],
+    loading: 'Der Nebel zieht auf …', bark: 'Bellen', pause: 'Pause', compass: 'Wo sind die anderen?', start: 'Antippen', control: 'Steuerung', steer: { direct: 'Schubs', finger: 'Finger zeigt', stick: 'Daumenstick' }, quality: 'Grafik', q: ['sparsam', 'mittel', 'schön'],
     hint: {
-      lead: 'Beweg den Finger, egal wo. Pip bewegt sich genau mit.', round: 'Führ ihn im Bogen hinter die Herde. Finger still, und auch Pip bleibt stehen.',
+      nudge: 'Gib Pip mit dem Finger einen Schubs, egal wo. Je kräftiger, desto schneller und weiter läuft er.', hold: 'Finger auflegen hält ihn an. Neuer Schubs, neue Richtung.',
       stick: 'Schieb den Daumen dorthin, wo Pip hinlaufen soll.', move: 'Halte den Finger dorthin, wo Pip hinlaufen soll.', push: 'Geh von hinten an die Herde heran. Sie weicht dem Hund aus.', speed: 'Nah bei Pip schleicht er, weiter weg rennt er.',
       lost: 'Die Herde ist zurückgeblieben. Der weiße Punkt im Kompass zeigt, wo sie steht.',
       rest: 'Lass los, und Pip legt sich hin. Dann grasen sie wieder.', pen: 'Jetzt ruhig durchs Tor.', stray: 'Eins fehlt noch. Der Kompass zeigt, wo.', bark: 'Trödeln sie? Einmal bellen hilft.',
@@ -35,9 +35,9 @@ const T = {
     sheep: 'sheep', play: 'Set off', resume: 'Continue', restart: 'Start again', map: 'To the signpost', sound: 'Sounds', music: 'Music', on: 'on', off: 'off',
     language: 'Language', album: 'Photos', albumEmpty: 'No photos yet. When you meet an animal on the way, a picture of it will appear here.', close: 'Back',
     done: 'That’ll do, Pip.', doneTwo: 'That’ll do, you two.', doneSub: (n) => `All ${n} are in.`, next: 'Next road', stay: 'Stay a while', rotate: 'Turn your phone sideways, there is more sky that way.',
-    loading: 'The mist is coming in …', bark: 'Bark', pause: 'Pause', compass: 'Where are the others?', start: 'Tap', control: 'Controls', steer: { direct: 'direct', finger: 'point', stick: 'thumbstick' }, quality: 'Graphics', q: ['light', 'medium', 'pretty'],
+    loading: 'The mist is coming in …', bark: 'Bark', pause: 'Pause', compass: 'Where are the others?', start: 'Tap', control: 'Controls', steer: { direct: 'push', finger: 'point', stick: 'thumbstick' }, quality: 'Graphics', q: ['light', 'medium', 'pretty'],
     hint: {
-      lead: 'Move your finger anywhere. Pip moves along with it.', round: 'Lead him in a curve behind the flock. Keep your finger still and Pip stops too.',
+      nudge: 'Give Pip a push with your finger, anywhere. The stronger, the faster and further he runs.', hold: 'Put a finger down to stop him. New push, new direction.',
       stick: 'Push your thumb the way Pip should run.', move: 'Hold your finger where Pip should run.', push: 'Walk up behind the flock. They move away from the dog.', speed: 'Close to Pip he creeps, further away he runs.',
       lost: 'You have left the flock behind. The white dot on the compass shows where they are.',
       rest: 'Let go and Pip lies down. Then they graze again.', pen: 'Now gently through the gate.', stray: 'One is missing. The compass shows where.', bark: 'Dawdling? One bark helps.',
