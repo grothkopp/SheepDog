@@ -115,14 +115,14 @@ export function makeFoliageTexture(kind, size = 256) {
     }
   } else {
     // upright sprigs: dark green below, blossom packed along the upper part
-    const gorse = kind === 'gorse', blossom = gorse ? ['#f7c51a', '#ffda3a', '#e9ac0c', '#ffe56a'] : ['#a45fa6', '#c387c2', '#8d4d93', '#d7a3d2'];
+    const gorse = kind === 'gorse', blossom = gorse ? ['#f2ae14', '#ffc62a', '#d98f0a', '#ffd84e'] : ['#a45fa6', '#c387c2', '#8d4d93', '#d7a3d2'];
     const green = gorse ? ['#2c4a1c', '#3a5c24', '#223c16'] : ['#46552c', '#57523a', '#3a4a28'];
     const sprigs = gorse ? 34 : 40;
     for (let i = 0; i < sprigs; i++) {
       const t = i / sprigs, lean = rng.range(-1, 1), base = R + lean * R * 0.35, foot = R * (1.62 + 0.25 * t), len = R * rng.range(0.75, 1.3) * (1 - Math.abs(lean) * 0.3);
       const at = (k) => [base + lean * R * 0.55 * k, size - foot + len * k]; // rows run bottom to top in the texture
       for (let k = 0; k < 1; k += 0.09) { const [x, y] = at(k); leaf(g, x, y, rng.range(16, 28), 4, rng.range(-1.1, 1.1), rng.pick(green)); }
-      const from = rng.range(0.3, 0.55);
+      const from = rng.range(0.42, 0.72);
       for (let k = from; k < 1; k += gorse ? 0.055 : 0.045) {
         const [x, y] = at(k), w = (1.15 - k) * (gorse ? 11 : 9);
         for (const o of [-1, 1]) {

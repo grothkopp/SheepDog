@@ -35,9 +35,11 @@ export class UI {
     this.compass.ariaLabel = L.compass;
     this.hintBox = el('div', 'hint');
     this.stick = el('div', 'stick', '<i></i>');
-    hud.append(this.count, this.pauseBtn, this.barkBtn, this.compass, this.hintBox, this.stick);
+    this.demo = el('div', 'demo', `${svg('<path pathLength="100" d="M20 62C48 20 112 8 176 40"/>', '0 0 200 80')}<i></i>`);
+    hud.append(this.count, this.pauseBtn, this.barkBtn, this.compass, this.hintBox, this.stick, this.demo);
     this.toast = el('button', 'toast');
     this.card = el('div', 'arrive');
+    this.pin = el('div', 'pin', svg('<path d="M15 15v20M33 15v20M15 20h18M15 28h18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>'));
     // --- signpost (title) ---
     this.title = el('div', 'title');
     this.pauseMenu = el('div', 'sheet pausemenu');
@@ -45,7 +47,7 @@ export class UI {
     this.done = el('div', 'done');
     this.rotate = el('div', 'rotate', `<div>${svg('<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="17" y="7" width="15" height="27" rx="3" opacity=".35"/><rect x="8" y="25" width="29" height="15" rx="3"/><path d="M38 12c4 2 6 6 5 11m0 0l-3-3m3 3l3-3"/></g>')}<p>${L.rotate}</p></div>`);
     this.veil = el('div', 'veil', `<p>${L.loading}</p>`);
-    this.root.append(hud, this.card, this.toast, this.title, this.done, this.pauseMenu, this.album, this.rotate, this.veil);
+    this.root.append(hud, this.pin, this.card, this.toast, this.title, this.done, this.pauseMenu, this.album, this.rotate, this.veil);
     const tap = (b, f) => b.addEventListener('click', (e) => { e.stopPropagation(); f(); });
     tap(this.pauseBtn, () => this.on.pause());
     tap(this.compass, () => this.on.lookAtStray());
@@ -95,6 +97,11 @@ export class UI {
     clearTimeout(this.cardT);
     this.cardT = setTimeout(() => this.card.classList.remove('on'), 5600);
   }
+  /** The same little gate as on the compass, standing over the place to go to during the opening flight. */
+  pinAt(p) {
+    this.pin.classList.toggle('on', Boolean(p));
+    if (p) this.pin.style.transform = `translate(${(p.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - p.y * 0.5) * innerHeight}px)`;
+  }
   dismissCard() { this.card.classList.remove('on'); }
 
   #pause() {
@@ -110,7 +117,7 @@ export class UI {
     const sw = (label, val, f) => { const b = el('button', 'switch', `<span>${label}</span><span class="v">${val}</span>`); b.addEventListener('click', () => { f(); save(); this.on.settings(); this.#pause(); }); set.append(b); };
     sw(L.sound, store.sound ? L.on : L.off, () => { store.sound = !store.sound; });
     sw(L.music, store.music ? L.on : L.off, () => { store.music = !store.music; });
-    sw(L.control, store.control === 'finger' ? L.finger : L.stick, () => { store.control = store.control === 'finger' ? 'stick' : 'finger'; });
+    sw(L.control, L.steer[store.control], () => { const all = Object.keys(L.steer); store.control = all[(all.indexOf(store.control) + 1) % all.length]; });
     sw(L.quality, L.q[this.on.quality()], () => { store.quality = (this.on.quality() + 1) % 3; });
     sw(L.language, getLang() === 'de' ? 'Deutsch' : 'English', () => { store.lang = getLang() === 'de' ? 'en' : 'de'; setLang(store.lang); setTimeout(() => this.relabel()); });
     m.append(col, set);
@@ -159,6 +166,7 @@ export class UI {
     this.hintKey = key;
     if (text) this.hintBox.textContent = text;
     this.hintBox.classList.toggle('on', Boolean(text));
+    this.demo.classList.toggle('on', key === 'swipe');
     this.compass.classList.toggle('look', key === 'lost' || key === 'stray');
   }
 

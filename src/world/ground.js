@@ -10,7 +10,7 @@ import { SIZE, HALF, DIRT_N } from './land.js';
 const TRAIL_N = 512, TRAIL_SIZE = 300;
 
 const GROUND = /* glsl */ `
-uniform sampler2D tCover; uniform sampler2D tBrush; uniform sampler2D tDirt; uniform sampler2D tTrail;
+uniform sampler2D tCover; uniform sampler2D tBrush; uniform sampler2D tDirt; uniform sampler2D tTrail; uniform vec3 uHero;
 const float LAND = ${SIZE.toFixed(1)};
 vec4 coverAt(vec2 p){
   vec4 c = textureLod(tCover, p/LAND + 0.5, 0.0);
@@ -25,13 +25,14 @@ vec3 meadow(vec2 p, vec4 c){
   float n = textureLod(uNoise, p*0.0052, 0.0).r;
   float n2 = textureLod(uNoise, p*0.021 + 0.3, 0.0).g;
   float n3 = textureLod(uNoise, p*0.083, 0.0).b;
-  vec3 g = mix(${glsl('#3b6a22')}, ${glsl('#6d942f')}, smoothstep(0.28, 0.72, n*0.5 + n2*0.5));
-  g = mix(g, ${glsl('#9caa42')}, smoothstep(0.52, 0.82, n2*0.6 + n3*0.4)*0.5);
-  g = mix(g, ${glsl('#2a5526')}, smoothstep(0.52, 0.85, 1.0-n3*0.6-n*0.4)*0.75);
+  vec3 g = mix(${glsl('#2f5c16')}, ${glsl('#5b8420')}, smoothstep(0.28, 0.72, n*0.5 + n2*0.5));
+  g = mix(g, ${glsl('#82962c')}, smoothstep(0.52, 0.82, n2*0.6 + n3*0.4)*0.42);
+  g = mix(g, ${glsl('#1f4a1c')}, smoothstep(0.52, 0.85, 1.0-n3*0.6-n*0.4)*0.75);
   // moorland: bronze and moss, with the heather bloom only in drifts
   vec3 moor = mix(${glsl('#5d6a2c')}, ${glsl('#75572f')}, smoothstep(0.35, 0.65, n3));
   moor = mix(moor, ${glsl('#8a4f86')}, smoothstep(0.52, 0.72, n2*0.55 + n3*0.45)*0.6);
   g = mix(g, moor, c.g*0.72);
+  g *= 1.0 + 0.42*smoothstep(4.2, 0.4, length(p - uHero.xz))*step(-100.0, uHero.y); // a touch of light around the dark dog
   return g;
 }
 `;
@@ -139,7 +140,7 @@ export class Ground {
         // paths trodden by the flock: silver dew is wiped off, long grass lies flat
         float tr = trailAt(p);
         float dew = uDew * (1.0-steep) * (1.0-dirt) * (0.55+b3);
-        col = mix(col, ${glsl('#b9cfae')}, dew*0.30*(1.0-tr));
+        col = mix(col, ${glsl('#b9cfae')}, dew*0.16*(1.0-tr));
         col *= 1.0 - tr*(0.10 + 0.10*uDew);
         col *= 1.0 + gustAt(p)*0.10*(1.0-steep)*(1.0-dirt) - uWet*0.12;
         col *= mix(vec3(1.0), vec3(0.42, 0.50, 0.46), shade); // things stand in the grass, not on it
@@ -216,7 +217,7 @@ export class Ground {
           float g01 = gustAt(gP);
           vCol = gc*(0.95 + 0.28*aOff.w + 0.22*g01);
           vCol *= 1.0 - 0.45*textureLod(tDirt, gP/LAND + 0.5, 0.0).g;
-          vCol = mix(vCol, ${glsl('#c5dcb8')}, uDew*0.35*(1.0-tr)*aTip);
+          vCol = mix(vCol, ${glsl('#c5dcb8')}, uDew*0.20*(1.0-tr)*aTip);
           vTip = aTip;`,
         fPars: 'varying vec3 vCol; varying float vTip;',
         fColor: 'diffuseColor.rgb = vCol*mix(0.82, 1.42, vTip);',

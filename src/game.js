@@ -19,6 +19,8 @@ import { LEVELS, byId } from './levels/index.js';
 import { clamp, damp, lerp, smooth, noise2 } from './core.js';
 
 const PIXELS = [1.0, 1.5, 2.0]; // device pixel ratio caps per quality
+const MOVE = { swipe: 'swipe', finger: 'move', stick: 'stick' };
+const REACH = 1.2; // Pip runs a little further than the finger did
 const FACE = { dark: [0.035, 0.032, 0.03], light: [0.72, 0.62, 0.48] };
 
 export class Game {
@@ -26,6 +28,7 @@ export class Game {
     this.canvas = canvas;
     const params = new URLSearchParams(location.search);
     this.debug = params.has('debug');
+    this.showTour = params.has('tour');
     if (this.debug) { this.G = G; this.snapshot = (kind) => this.#photo(kind, this.life.spots.find((s) => s.kind === kind)?.a); }
     const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4;
     this.quality = store.quality ?? (params.has('q') ? Number(params.get('q')) : coarse ? (cores >= 6 ? 1 : 0) : 2);
@@ -41,12 +44,16 @@ export class Game {
     this.time = 0;
     this.pickAt = { x: 0, z: 0 };
     this.ui = new UI({
-      play: (id) => this.play(id), pause: () => this.pause(), resume: () => this.resume(), restart: () => this.play(this.world.level.id), map: () => this.toTitle(),
+      play: (id) => this.play(id), pause: () => this.pause(), resume: () => this.resume(), restart: () => this.play(this.world.level.id, false), map: () => this.toTitle(),
       stay: () => { this.ui.show('play'); this.state = 'play'; this.staying = true; }, bark: () => this.bark(), settings: () => this.settings(), quality: () => this.quality,
       halt: (v) => { this.halted = v; }, lookAtStray: () => this.lookAtStray(),
     });
     this.input = new Input(canvas, {
-      any: () => { this.ui.wake(); if (this.state === 'play') this.ui.dismissCard(); this.unlock(); }, release: () => this.dog?.release(), tap: (x, y) => this.tap(x, y), bark: () => this.bark(),
+      any: () => { this.ui.wake(); this.rig.hurry(); if (this.state === 'play') this.ui.dismissCard(); this.unlock(); }, release: () => this.dog?.release(), tap: (x, y) => this.tap(x, y), bark: () => this.bark(),
+      swipeStart: () => { if (this.#free()) { this.dog.halt(); this.dog.held = true; this.way = 0; } },
+      swipe: (dx, dy, v, young) => this.#swipe(dx, dy, v, young),
+      swipeEnd: (ux, uy, v, straight) => this.#swing(ux, uy, v, straight),
+      swipeCancel: (young) => { if (young && this.#free()) this.dog.halt(); },
       pause: () => (this.state === 'pause' ? this.resume() : this.pause()),
       zoom: (k) => { if (this.state === 'play') { this.rig.zoom = clamp(this.rig.zoom * k, 0.55, this.mate ? 2.3 : 1.8); this.once('zoom'); } },
       turn: (a) => { if (this.state === 'play') this.rig.yawWish += a; },
@@ -55,6 +62,7 @@ export class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(); if (this.state === 'play' && !this.debug) this.pause(); } else this.audio.resume(); });
     addEventListener('pointerdown', () => this.unlock(), { capture: true });
     this.ring = this.#ring();
+    this.trail = this.#trail();
     this.settings();
     this.resize();
   }
@@ -100,7 +108,7 @@ export class Game {
     for (const s of this.flock.sheep) s.tint = [...(s.dark ? FACE.dark : FACE.light), s.mark];
     this.herd = new Herd(sheepBody([0.082, 0.07, 0.06][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
     this.herdFar = new Herd(sheepBody([0.12, 0.105, 0.095][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
-    w.scene.add(this.herd.mesh, this.herdFar.mesh, this.ring);
+    w.scene.add(this.herd.mesh, this.herdFar.mesh, this.ring, this.trail);
     w.ground.setDensity(this.ease.now[1]);
     this.life = new Life(w);
     w.scene.add(this.life.group);
@@ -113,7 +121,7 @@ export class Game {
     this.start = Math.max(1, ...this.flock.sheep.map((s) => { const d = this.land.goalDist(s.x, s.z); return Number.isFinite(d) ? d : 0; }));
     this.rig.zoom = 1;
     this.rig.yaw = this.rig.yawWish = level.yaw || 0;
-    this.rig.glance = null;
+    this.rig.glance = this.rig.tour = null;
     this.rig.dist = 40;
     this.rig.snap(this.dog.x, this.land.ground(this.dog.x, this.dog.z), this.dog.z - 5);
     this.hintT = 0;
@@ -143,19 +151,23 @@ export class Game {
     await this.#swap(id, () => { this.state = 'title'; this.halted = false; this.ui.show('title'); });
   }
 
-  play(id) {
+  play(id, tour = !this.debug || this.showTour) {
     this.unlock();
     this.#fullscreen();
-    return this.#swap(id, () => this.#begin());
+    return this.#swap(id, () => this.#begin(tour));
   }
-  #begin() {
+  #begin(tour) {
     this.state = 'play';
     this.halted = false;
     this.reloadOnResume = false;
     this.ui.show('play');
     this.ui.lastCount = '';
     this.ui.arrive(this.world.level);
-    setTimeout(() => this.audio.shepherd('go'), 900);
+    if (tour) { // first the place they all have to go to, then over to Pip
+      const g = this.land.goal;
+      this.rig.show({ x: g.x, z: g.z, size: g.type === 'pen' ? Math.max(g.w, g.d) * 1.8 : g.r * 2.35 }, Math.hypot(g.x - this.dog.x, g.z - this.dog.z));
+      this.#touring();
+    } else setTimeout(() => this.audio.shepherd('go'), 900);
   }
 
   #fullscreen() {
@@ -182,7 +194,8 @@ export class Game {
   }
 
   tap(nx, ny) {
-    if (this.state !== 'play') return;
+    if (!this.#free()) return;
+    if (store.control === 'swipe') this.dog.halt(); // like putting a finger on a rolling ball
     // a tap on the resting dog is a pat on the head
     if (this.mate) {
       const m = this.mate, q = this.rig.project(m.x, m.y + 0.7, m.z);
@@ -202,7 +215,7 @@ export class Game {
   swapDogs() {
     [this.dog, this.mate] = [this.mate, this.dog];
     this.dog.pace = 1; this.mate.pace = 0.82;
-    for (const d of [this.dog, this.mate]) { d.target = null; d.release(); d.idle = 0; }
+    for (const d of [this.dog, this.mate]) { d.halt(); d.release(); d.idle = 0; }
     this.help = {};
     this.audio.bark(this.dog, true);
     navigator.vibrate?.(12);
@@ -231,7 +244,7 @@ export class Game {
     return mesh;
   }
   #drawRing(dt) {
-    const r = this.ring, t = this.dog.target, on = t && this.state === 'play' && (this.dog.held || this.dog.speed > 0.4);
+    const r = this.ring, t = this.dog.target, on = t && !this.dog.path.length && this.state === 'play' && (this.dog.held || this.dog.speed > 0.4);
     r.material.opacity = lerp(r.material.opacity, on ? 0.34 : 0, damp(on ? 9 : 4, dt));
     r.visible = r.material.opacity > 0.01;
     if (!r.visible || !t) return;
@@ -243,8 +256,39 @@ export class Game {
     p.needsUpdate = true;
   }
 
+  /** The swiped way, lying in the grass until Pip has run it. */
+  #trail() {
+    const n = 90, g = new THREE.BufferGeometry(), idx = [];
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 8).fill(1), 4));
+    for (let i = 0; i < n - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    g.setIndex(idx);
+    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#fffbe6', transparent: true, opacity: 0, vertexColors: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 4;
+    return mesh;
+  }
+  #drawTrail(dt) {
+    const r = this.trail, d = this.dog, P = d.path, on = P.length > 1 && this.state === 'play';
+    r.material.opacity = lerp(r.material.opacity, on ? 0.62 : 0, damp(on ? 12 : 7, dt));
+    r.visible = r.material.opacity > 0.01;
+    if (!r.visible || !on) return;
+    const pos = r.geometry.attributes.position, col = r.geometry.attributes.color, n = Math.min(P.length + 1, 90), w = 0.0032 * this.rig.dist;
+    const at = (i) => (i <= 0 ? d : P[Math.min(i, n - 1) - 1]);
+    for (let i = 0; i < n; i++) {
+      const a = at(i - 1), b = at(i), c = at(i + 1), dx = c.x - a.x, dz = c.z - a.z, l = Math.hypot(dx, dz) || 1;
+      const x = i && i < n - 1 ? (a.x + b.x * 2 + c.x) / 4 : b.x, z = i && i < n - 1 ? (a.z + b.z * 2 + c.z) / 4 : b.z, k = i / (n - 1), e = w * (1.25 - 0.8 * k);
+      const y = Math.max(this.land.ground(x, z), this.land.water(x, z)) + 0.22;
+      pos.setXYZ(i * 2, x - (dz / l) * e, y, z + (dx / l) * e); pos.setXYZ(i * 2 + 1, x + (dz / l) * e, y, z - (dx / l) * e);
+      const o = smooth(0, 2, i) * (1 - 0.75 * k); col.setW(i * 2, o); col.setW(i * 2 + 1, o);
+    }
+    r.geometry.setDrawRange(0, (n - 1) * 6);
+    pos.needsUpdate = col.needsUpdate = true;
+  }
+
   #steer() {
     const d = this.dog, i = this.input, yaw = this.rig.realYaw || 0;
+    if (i.stroke) { if (!i.stroke.on && performance.now() - i.down.t > 220) d.halt(); return; }
     if (i.point) {
       this.rig.pick(...i.point, this.land, this.pickAt);
       d.go(this.pickAt.x, this.pickAt.z, true);
@@ -262,6 +306,36 @@ export class Game {
     } else if (this.byDir) { this.byDir = false; d.target = null; d.release(); }
   }
 
+  /** Is Pip listening? Not while the opening flight is on. */
+  #free() { return this.state === 'play' && !this.halted && !this.rig.tour; }
+
+  #swipe(dx, dy, pace, young) {
+    if (!this.#free()) return;
+    const d = this.dog, [x, z] = this.rig.onGround(dx, dy, d), l = Math.hypot(dx, dy);
+    d.held = true;
+    const v = this.#pace(pace * (1 + 0.35 * (Math.abs(dy) / l))); // up and down there is less room to swing
+    if (young) for (const p of d.path) p.v = Math.max(p.v, v); // the finger needs a moment to get going, a flick is meant as a whole
+    if (d.path.length < 70) d.step(x * REACH, z * REACH, v);
+    this.way = (this.way || 0) + Math.hypot(x, z);
+    if (this.way > 9) this.once('swipe');
+  }
+  /** Finger pace in screen heights per second to metres per second: stalk, trot, run. */
+  #pace(u) { return u < 1 ? lerp(1.5, 5.4, smooth(0.15, 1, u)) : lerp(5.4, 11.2, smooth(1, 2.8, u)); }
+
+  #swing(ux, uy, pace, straight) {
+    if (!this.#free() || !this.dog.path.length) return;
+    const far = Math.min(15, (this.way || 0) * 0.75) * smooth(0.8, 3, pace) * smooth(0.86, 0.97, straight);
+    if (far < 1) return;
+    const [x, z] = this.rig.onGround(ux, uy, this.dog), l = Math.hypot(x, z) || 1;
+    this.dog.step((x / l) * far, (z / l) * far, this.#pace(pace));
+  }
+
+  #touring() {
+    this.touring = Boolean(this.rig.tour);
+    this.ui.root.classList.toggle('is-tour', this.touring);
+    if (!this.touring) { this.ui.dismissCard(); this.audio.shepherd('go'); }
+  }
+
   // ---- frame ---------------------------------------------------------------------------------
 
   frame(dtReal) {
@@ -274,7 +348,7 @@ export class Game {
 
   step(dt) {
     this.time += dt;
-    const { dog, flock, land, world, rig } = this, level = world.level, playing = this.state === 'play';
+    const { dog, flock, land, world, rig } = this, level = world.level, playing = this.state === 'play' && !rig.tour;
     if (playing) { this.played += dt; this.#steer(); }
     if (this.state === 'title') { // Pip works quietly on his own behind the signpost
       if (Math.sin(this.time * 0.16) > -0.2) autopilot(dog, flock, land, this.pilot); else { dog.target = null; dog.release(); }
@@ -319,7 +393,12 @@ export class Game {
     world.setMood(this.mood);
 
     rig.update(dt, { dog, flock, land, title: this.state === 'title', done: this.state === 'done', calm: playing && dog.idle > 11 ? smooth(11, 20, dog.idle) : 0 });
-    G.uHero.value.set(dog.x, dog.y + 0.6, dog.z);
+    if (this.touring) {
+      const g = land.goal, q = rig.tour && (rig.k || 0) < 0.6 && rig.project(g.x, land.ground(g.x, g.z), g.z);
+      this.ui.pinAt(q && q.z < 1 ? q : null);
+      if (!rig.tour) this.#touring();
+    }
+    G.uHero.value.set(dog.x, rig.tour ? -999 : dog.y + 0.6, dog.z);
     world.update(dt);
     this.pip.update(dt, land);
     this.bailey?.update(dt, land);
@@ -328,6 +407,7 @@ export class Game {
     this.herdFar.update(rig.cam, near);
     this.life.update(dt, dog, flock, this.finished);
     this.#drawRing(dt);
+    this.#drawTrail(dt);
 
     const w = G.uWindT.value, F = rig.focus;
     const gust = smooth(0.32, 0.78, noise2(F.x * 0.04 - w * 0.09, F.z * 0.04 - w * 0.06) * 0.7 + noise2(w * 0.3, 7) * 0.3);
@@ -361,7 +441,7 @@ export class Game {
 
   /** Help appears only when somebody seems to need it, and only once. */
   #hints(dt) {
-    const h = store.hints, { dog, flock, land } = this, m = flock.main;
+    const swipes = store.control === 'swipe', h = store.hints, { dog, flock, land } = this, m = flock.main;
     this.hintT += dt;
     let key = null;
     const near = Math.hypot(m.x - dog.x, m.z - dog.z) - m.r, t = this.played;
@@ -369,11 +449,12 @@ export class Game {
     const alone = Math.min(...flock.groups.map((g) => Math.hypot(g.x - dog.x, g.z - dog.z) - g.r));
     if (alone < 14) this.met = true;
     this.awayT = this.met && alone > 32 && alone < Infinity && (h.lost || 0) < 3 && !this.finished ? (this.awayT || 0) + dt : 0;
-    if (!this.finished && t > 6) {
-      if (this.mate && !h.mate) { key = 'mate'; if (t > 17) this.once('mate'); }
-      else if (!h.move || (t < 9 && !h.push)) key = 'move';
+    if (!this.finished && t > (swipes && !h.swipe ? 1 : 6)) {
+      if (this.mate && !h.mate && (h.swipe || !swipes)) { key = 'mate'; if (t > 17) this.once('mate'); }
+      else if (swipes ? !h.swipe : !h.move || (t < 9 && !h.push)) key = MOVE[store.control];
+      else if (swipes && !h.arc && this.hintT > 3) { key = 'arc'; if (this.hintT > 11) { this.once('arc'); this.hintT = 0; } }
       else if (!h.push) { key = 'push'; if (m.n && near < 6 && flock.sheep.filter((s) => s.stress > 0.2).length > 3) { this.pushT = (this.pushT || 0) + dt; if (this.pushT > 5) { this.once('push'); this.hintT = 0; } } }
-      else if (!h.speed) { key = this.hintT > 4 ? 'speed' : null; if (this.hintT > 11) { this.once('speed'); this.hintT = 0; } }
+      else if (!swipes && !h.speed) { key = this.hintT > 4 ? 'speed' : null; if (this.hintT > 11) { this.once('speed'); this.hintT = 0; } }
       else if (!h.rest) { key = this.hintT > 9 ? 'rest' : null; if (this.hintT > 18 || (key && dog.pose === 'lie')) { this.once('rest'); this.hintT = 0; } }
       else if (!h.pen && m.n > 3 && land.goalDist(m.x, m.z) < 34) { key = 'pen'; this.penT = (this.penT || 0) + dt; if (this.penT > 7) this.once('pen'); }
       else if (!h.stray && flock.home > 0 && flock.strays.some((s) => Math.hypot(s.x - dog.x, s.z - dog.z) > 26) && m.n < 5) { key = 'stray'; this.strayT = (this.strayT || 0) + dt; if (this.strayT > 9) this.once('stray'); }
@@ -442,7 +523,7 @@ export class Game {
     G.uFocus.value.set(a ? a.x : best.x, 0, a ? a.z : best.z, dist);
     if (a && dist < 20) this.world.sky.follow(a.x, a.y, a.z, 24);
     const hero = G.uHero.value.y; G.uHero.value.y = -999;
-    this.ring.visible = false;
+    this.ring.visible = this.trail.visible = false;
     const fog = G.uFog.value.clone(); // a clearer view for the picture
     if (a && dist < 20) { G.uFog.value.x *= 0.5; G.uFog.value.z *= 0.2; }
     r.setViewport(0, 0, (W * k) / pr, (H * k) / pr);

@@ -182,18 +182,18 @@ export class Life {
     const m = new THREE.ShaderMaterial({
       uniforms: this.rainU, transparent: true, depthWrite: false, side: THREE.DoubleSide, defines: { USE_FOG: 1 },
       vertexShader: `${FOG_VERTEX_PARS}
-        attribute vec3 aOff; varying float vA;
+        attribute vec3 aOff; varying float vA; varying float vN;
         void main(){
           vec3 S = vec3(52.0, 26.0, 52.0); vec3 fall = vec3(uWind.x*uWind.z*0.22, -1.0, uWind.y*uWind.z*0.22);
           vec3 c = vec3(uFocus.x, uFocus.y + 10.0, uFocus.z + 8.0);
           vec3 p = c + (fract(aOff + fall*uTime*0.85*vec3(0.5,1.0,0.5)*(0.9+0.2*aOff.x) - c/S + 0.5) - 0.5)*S;
           vec4 mv = viewMatrix*vec4(p,1.0); vec4 tip = viewMatrix*vec4(p - fall*1.1, 1.0);
           vec2 d = normalize(tip.xy - mv.xy); vec4 q = mix(mv, tip, position.y); q.xy += vec2(-d.y, d.x)*position.x*0.013;
-          vA = position.y; vWPos = p; gl_Position = projectionMatrix*q; }`,
+          vA = position.y; vN = smoothstep(4.0, 12.0, -mv.z); vWPos = p; gl_Position = projectionMatrix*q; }`,
       fragmentShader: `#include <common>
         ${FOG_FRAGMENT_PARS}
-        varying float vA; uniform float uRain;
-        void main(){ gl_FragColor = vec4(mix(uFogCol, vec3(1.0), 0.5), 0.34*uRain*(1.0-vA));
+        varying float vA; varying float vN; uniform float uRain;
+        void main(){ gl_FragColor = vec4(mix(uFogCol, vec3(1.0), 0.5), 0.34*uRain*vN*(1.0-vA));
           #include <colorspace_fragment>
         }`,
     });
