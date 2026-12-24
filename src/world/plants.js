@@ -16,7 +16,12 @@ const CARD_BEGIN = /* glsl */ `
     float iscale = 1.0;
   #endif
   float ph = aCard.w*40.0;
+  #ifdef UPRIGHT
+  // the whole bush leans as one: cards that swing past each other would swap places and blink
+  vec2 sw = swayAt(instanceMatrix[3].xz, 0.0);
+  #else
   vec2 sw = swayAt(wp0.xz, ph*0.13);
+  #endif
   float up = max(transformed.y, 0.0);
   wp0.xz += sw*(0.05 + 0.035*up)*iscale;
   wp0.y += sin(uWindT*3.1 + ph)*0.035*uWind.z*iscale;
@@ -33,26 +38,31 @@ const CARD_PROJECT = /* glsl */ `
   mvPosition.xy += cr;
   mvPosition.z += 0.25*iscale;
   gl_Position = projectionMatrix * mvPosition;`;
-const HERO_FADE = /* glsl */ `
+const heroFade = (near, far) => /* glsl */ `
   { vec3 hv = uHero - cameraPosition; float ht = dot(vWPos - cameraPosition, hv)/dot(hv,hv);
     float hd = length(vWPos - cameraPosition - hv*ht);
-    float keep = max(smoothstep(2.0, 6.5, hd), smoothstep(0.90, 0.99, ht));
+    float keep = max(smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, hd), smoothstep(0.90, 0.99, ht));
     float dith = fract(52.9829189*fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
     if (keep < dith*0.92) discard; }`;
+
+const HERO_FADE = heroFade(2, 6.5), LOW_FADE = heroFade(0.4, 1.3); // low bushes only right in front of the dog
+
+// smooth cut-outs need alpha for the coverage, but must not make the canvas itself see-through
+const KEEP_ALPHA = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 
 let mats;
 function materials() {
   if (mats) return mats;
   const card = (kind, key, extra) => {
-    const map = makeFoliageTexture(kind);
-    const m = patch(new THREE.MeshLambertMaterial({ map, alphaTest: 0.42, vertexColors: true, side: THREE.DoubleSide }), key, {
+    const map = makeFoliageTexture(kind), low = kind === 'gorse' || kind === 'heather';
+    const m = patch(new THREE.MeshLambertMaterial({ map, alphaTest: 0.42, alphaToCoverage: true, ...KEEP_ALPHA, vertexColors: true, side: THREE.DoubleSide }), key, {
       vPars: CARD_VPARS, vBegin: CARD_BEGIN, vProject: CARD_PROJECT,
       fPars: 'varying float vShade; uniform vec3 uHero;',
-      fColor: HERO_FADE + (extra || ''),
+      fColor: (low ? LOW_FADE : HERO_FADE) + (extra || ''),
       fNormal: 'normal = normalize(vNormal);',
     });
     m.defines = { WRAP: '0.45' };
-    if (kind === 'gorse' || kind === 'heather') m.defines.UPRIGHT = '';
+    if (low) m.defines.UPRIGHT = '';
     const d = patch(new THREE.MeshDepthMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide }), `${key}-depth`, {
       vPars: CARD_VPARS, vBegin: CARD_BEGIN, vProject: CARD_PROJECT,
     });
@@ -63,8 +73,8 @@ function materials() {
   mats = {
     leaf: card('leaf', 'card-leaf', leafy),
     needle: card('needle', 'card-needle', leafy),
-    gorse: card('gorse', 'card-gorse', 'diffuseColor.rgb *= 1.35;'),
-    heather: card('heather', 'card-heather', 'diffuseColor.rgb *= 1.45;'),
+    gorse: card('gorse', 'card-gorse', 'diffuseColor.rgb *= 0.92;'),
+    heather: card('heather', 'card-heather', 'diffuseColor.rgb *= 0.98;'),
     wood: patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'wood', {
       vBegin: /* glsl */ `
         #ifdef USE_INSTANCING
@@ -270,7 +280,9 @@ export class Plants {
           part.map(() => { const l = rng.range(0.85, 1.15); return [l, l, l]; }));
         if (depth) m.customDepthMaterial = depth;
         m.castShadow = Boolean(depth);
-        m.receiveShadow = true;
+        // a card would take one shadow value for all of it and flash as the shadow map moves
+        m.receiveShadow = !depth;
+        m.boundingSphere.radius += 1.5;
         this.group.add(m);
       }
     };

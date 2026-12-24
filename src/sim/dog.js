@@ -1,5 +1,5 @@
-// Pip. Runs to where the finger points; near means creep, far means run.
-// Like a real collie the dog swings around the flock instead of ploughing through it.
+// Pip. Runs the way that was swiped, at the pace it was swiped. Can also be sent to a point:
+// near means creep, far means run, and like a real collie the dog then swings around the flock instead of ploughing through it.
 import { clamp, lerp, smooth, damp, angleDelta } from '../core.js';
 import { Land } from '../world/land.js';
 
@@ -11,6 +11,7 @@ export class Dog {
     this.pace = pace;
     Object.assign(this, { x, z, y: land.ground(x, z), vx: 0, vz: 0, heading: -Math.PI / 2, speed: 0, turn: 0, phase: 0 });
     this.target = null;      // {x, z}
+    this.path = [];          // swiped way still ahead: {x, z, v}, v in m/s
     this.held = false;       // finger still down
     this.idle = 0;           // seconds without anything to do
     this.pose = 'stand';     // stand, lie, sit
@@ -26,10 +27,19 @@ export class Dog {
 
   /** gain 0..1: how eager; derived from finger distance by the caller, or null for automatic. */
   go(x, z, held) {
+    this.path.length = 0;
     this.target = { x, z };
     this.held = held;
     this.idle = 0;
   }
+  /** Add a step (dx, dz in metres) to the end of the way, to be run at v m/s. */
+  step(dx, dz, v) {
+    const p = this.path, e = p.at(-1) || this, l = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(l / 1.2));
+    if (!p.length) this.lagT = 0;
+    for (let i = 1; i <= n; i++) p.push({ x: e.x + (dx * i) / n, z: e.z + (dz * i) / n, v });
+    this.idle = 0;
+  }
+  halt() { this.path.length = 0; this.target = null; }
   release() { this.held = false; }
   bark() {
     if (this.barkT < 0.45) return false;
@@ -42,7 +52,8 @@ export class Dog {
     const land = this.land, o = this._o || (this._o = {});
     this.barkT += dt;
     let want = 0, dx = 0, dz = 0;
-    if (this.target) {
+    if (this.path.length) [dx, dz, want] = this.#along(dt, flock);
+    else if (this.target) {
       dx = this.target.x - this.x;
       dz = this.target.z - this.z;
       const d = Math.hypot(dx, dz);
@@ -81,7 +92,7 @@ export class Dog {
     this.swim = lerp(this.swim, depth > 0.25 ? 1 : 0, damp(6, dt));
     if (depth > 0.1) want *= 0.62;
 
-    const acc = damp(want > this.speed ? 4.2 : 6, dt);
+    const acc = damp(this.path.length ? 7.5 : want > this.speed ? 4.2 : 6, dt); // nimble enough to run a drawn curve
     this.vx += (dx * want - this.vx) * acc;
     this.vz += (dz * want - this.vz) * acc;
     this.speed = Math.hypot(this.vx, this.vz);
@@ -130,6 +141,34 @@ export class Dog {
     const base = this.pose === 'lie' ? 0.10 : this.pose === 'sit' ? 0.05 : lerp(0.55, 1, smooth(1.5, 8.5, this.speed));
     this.pressure = lerp(this.pressure, base, damp(this.pose === 'lie' ? 1.1 : 4, dt));
     this.wag = lerp(this.wag, finished ? 1 : 0, damp(1.5, dt));
+  }
+
+  /** Follow the swiped way. Returns direction and speed. */
+  #along(dt, flock) {
+    const p = this.path, was = p.length;
+    // tick off everything already reached; looking a few steps on lets a blocked stretch be cut short
+    let near = 0, best = Infinity;
+    for (let i = 0; i < Math.min(p.length, 7); i++) { const d = Math.hypot(p[i].x - this.x, p[i].z - this.z); if (d < best) { best = d; near = i; } }
+    p.splice(0, near);
+    while (p.length > (this.held ? 1 : 0) && Math.hypot(p[0].x - this.x, p[0].z - this.z) < 0.7) p.shift();
+    if (p.length === 1 && this.held && best < 0.5) { this.lagT = 0; return [0, 0, 0]; } // caught up with the finger
+    this.lagT = p.length < was ? 0 : (this.lagT || 0) + dt;
+    if (!p.length || this.lagT > 2.2) { this.halt(); return [0, 0, 0]; }
+    // aim a little ahead, further the faster he is
+    let left = 0.4 + this.speed * 0.2, a = this, at = p[0];
+    for (const q of p) { at = q; left -= Math.hypot(q.x - a.x, q.z - a.z); a = q; if (left <= 0) break; }
+    let rest = Math.hypot(p[0].x - this.x, p[0].z - this.z);
+    for (let i = 1; i < p.length && rest < 9; i++) rest += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z);
+    const dx = at.x - this.x, dz = at.z - this.z, d = Math.hypot(dx, dz) || 1;
+    let v = p[0].v;
+    if (!this.held) v = Math.min(v, 1.4 + rest * 1.5); // runs out softly
+    // a dash into the middle of the flock would scatter it: he checks his pace on the last metres
+    for (const g of flock?.groups || []) {
+      const cx = g.x - this.x, cz = g.z - this.z, cd = Math.hypot(cx, cz) || 1, into = (cx * dx + cz * dz) / (cd * d);
+      if (g.n > 2 && into > 0.5) v = Math.min(v, lerp(DOG.trot * 0.85, DOG.run * 1.2, smooth(3, 13, cd - Math.min(g.r, 16))));
+    }
+    this.target = p.at(-1);
+    return [dx / d, dz / d, v * this.pace];
   }
 
   /** Bend the way around bunches of sheep when the goal lies behind them. */

@@ -17,6 +17,40 @@ export class Rig {
     this.v = new THREE.Vector3();
   }
 
+  /** Opening of a level: rest on the goal, then fly over the land to the dog. */
+  show(goal, gap) {
+    this.k = 0;
+    this.tour = { ...goal, t: 0, hold: 3.1, fly: clamp(2.4 + gap / 42, 3.2, 6.5) };
+  }
+  /** Somebody cannot wait. */
+  hurry() {
+    const o = this.tour;
+    if (!o || o.fast) return;
+    o.fast = true;
+    const k = clamp((o.t - o.hold) / o.fly);
+    o.fly = Math.min(o.fly, 1.5); o.hold = 0; o.t = k * o.fly;
+  }
+
+  #fly(dt, land) {
+    const o = this.tour, cam = this.cam, yaw = this.yaw;
+    o.t += dt;
+    if (o.t >= o.hold + o.fly) { this.tour = null; return; }
+    const k = smooth(0, 1, clamp((o.t - o.hold) / o.fly)), D = o.size * (1.12 - 0.12 * smooth(0, o.hold || 1, o.t)), y = land.ground(o.x, o.z), p = 0.46;
+    const from = this.a ||= new THREE.Vector3(), look = this.b ||= new THREE.Vector3();
+    from.set(o.x + Math.sin(yaw) * Math.cos(p) * D, y + Math.sin(p) * D, o.z + Math.cos(yaw) * Math.cos(p) * D);
+    from.y = Math.max(from.y, land.ground(from.x, from.z) + 5);
+    look.set(o.x, y + 1, o.z);
+    const span = from.distanceTo(cam.position);
+    cam.position.lerpVectors(from, cam.position, k);
+    cam.position.y += Math.sin(k * Math.PI) * Math.min(26, span * 0.13);
+    cam.position.y = Math.max(cam.position.y, land.ground(cam.position.x, cam.position.z) + 5);
+    look.lerp(this.v, k);
+    cam.lookAt(look);
+    const f = G.uFocus.value, d = lerp(D, f.w, k);
+    f.set(lerp(o.x, f.x, k), look.y, lerp(o.z, f.z, k), d);
+    this.k = k;
+  }
+
   snap(x, y, z) { this.focus.set(x, y, z); this.first = true; }
 
   update(dt, { dog, flock, land, calm = 0, title = false, done = false }) {
@@ -75,6 +109,15 @@ export class Rig {
     cam.updateMatrixWorld();
     this.realYaw = yaw;
     G.uFocus.value.set(F.x - Math.sin(yaw) * D * 0.14, F.y, F.z - Math.cos(yaw) * D * 0.14, D);
+    if (this.tour) { this.#fly(dt, land); cam.updateMatrixWorld(); }
+  }
+
+  /** Turns finger travel on the screen into the way on the ground that looks the same beside the dog. */
+  onGround(dx, dy, dog) {
+    const c = this.cam.position, ex = dog.x - c.x, ey = dog.y - c.y, ez = dog.z - c.z, d = Math.hypot(ex, ey, ez);
+    const k = (2 * d * Math.tan((this.cam.fov * Math.PI) / 360)) / innerHeight, up = Math.max(0.42, -ey / d), s = Math.sin(this.realYaw || 0), q = Math.cos(this.realYaw || 0);
+    const x = dx * k, y = (dy * k) / up;
+    return [x * q + y * s, -x * s + y * q];
   }
 
   /** Where on the ground does this screen point lie? */

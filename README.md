@@ -6,15 +6,17 @@ Spielen: https://grothkopp.github.io/SheepDog/
 
 ## Steuerung
 
-- **Finger halten:** Pip läuft dorthin. Nah bei ihm schleicht er, weiter weg rennt er.
-- **Loslassen:** Pip legt sich hin, die Schafe beruhigen sich und grasen.
+- **Wischen:** Pip läuft die Bewegung nach, gerade oder im Bogen. Schnell gewischt rennt er, langsam gewischt schleicht er. Der gewischte Weg liegt als heller Strich im Gras.
+- **Antippen:** Pip hält an, legt sich hin, und die Schafe grasen wieder.
 - **Bellen:** Knopf unten rechts, treibt eine trödelnde Herde an.
 - **Kompass:** unten links. Weiße Punkte sind Schafe, das Gatter ist das Ziel. Antippen schaut kurz zum nächsten verstreuten Schaf.
 - **Zwei Finger:** zoomen und drehen. Ein Tipp auf den liegenden Pip streichelt ihn.
 - **Bailey:** Auf der Landzunge ist ein zweiter Hund dabei und sammelt Verstreute ein. Antippen wechselt den Hund.
 - Am Rechner: Maus oder WASD, Leertaste bellt, Q/E dreht, Mausrad zoomt. Umschalt lässt Pip schleichen.
 
-Das Pausemenü kennt auch einen Daumenstick, drei Grafikstufen und Englisch. Wird es auf einem Gerät langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück.
+Jede Landschaft zeigt zuerst das Ziel und fliegt dann zu Pip. Eine Berührung kürzt den Flug ab.
+
+Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick umstellen. Dort gibt es auch drei Grafikstufen und Englisch. Wird es auf einem Gerät langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück.
 
 ## Entwickeln
 

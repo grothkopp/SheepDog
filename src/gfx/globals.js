@@ -52,12 +52,12 @@ float cloudShade(vec2 p){
 }
 vec3 applyFog(vec3 col, vec3 wp){
   vec3 v = wp - cameraPosition; float d = length(v); vec3 dir = v/d;
-  float f = 1.0 - exp(-pow(d*uFog.x, 1.35));
+  float f = 1.0 - exp(-pow(max(d - 26.0, 0.0)*uFog.x, 1.35)); // the air close by is clear
   // low mist that drifts through the hollows and off the cliffs
   float n = textureLod(uNoise, wp.xz*0.0065 + vec2(uTime*0.0022, uTime*0.0011), 0.0).r;
   float n2 = textureLod(uNoise, wp.xz*0.021 - vec2(uTime*0.0035, 0.0), 0.0).g;
   float h = max(wp.y - uFog.w, 0.0);
-  float m = exp(-h/uFog.y) * uFog.z * smoothstep(0.25, 0.8, n*0.7+n2*0.3) * smoothstep(14.0, 85.0, d);
+  float m = exp(-h/uFog.y) * uFog.z * smoothstep(0.25, 0.8, n*0.7+n2*0.3) * smoothstep(34.0, 120.0, d);
   f = 1.0 - (1.0-f)*(1.0-clamp(m,0.0,0.92));
   float s = pow(max(dot(dir, uSunDir), 0.0), 6.0);
   return mix(col, mix(uFogCol, uFogSun, s), f);
@@ -69,7 +69,7 @@ uniform vec4 uGrade;
 vec3 CustomToneMapping(vec3 c){
   c *= uGrade.x;
   float l = dot(c, vec3(0.2126,0.7152,0.0722));
-  c = max(mix(vec3(l), c, uGrade.y), 0.0);
+  c = max(mix(vec3(l), c, uGrade.y*1.13), 0.0);
   c *= vec3(1.0+uGrade.z*0.10, 1.0+uGrade.z*0.02, 1.0-uGrade.z*0.12);
   // soft shoulder: keeps meadows saturated, rolls off only the bright mist
   vec3 x = max(c - 0.5, 0.0);
