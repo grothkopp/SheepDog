@@ -103,7 +103,7 @@ svg { display: block; width: 100%; height: 100%; }
 
 /* ---- pause, album, arrival home ---- */
 .sheet { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s; background: rgba(24, 46, 42, .52); -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); }
-.is-pause .pausemenu, .is-album .album { opacity: 1; visibility: visible; pointer-events: auto; }
+.is-pause .pausemenu, .is-set .pausemenu, .is-album .album { opacity: 1; visibility: visible; pointer-events: auto; }
 .pausemenu { display: flex; align-items: center; justify-content: center; gap: 7em; }
 .col { display: flex; flex-direction: column; }
 #ui .line { font-size: 2em; text-align: left; padding: .52em 0; }
@@ -111,6 +111,14 @@ svg { display: block; width: 100%; height: 100%; }
 .set { width: 23em; }
 #ui .switch { font-size: 1.45em; display: flex; justify-content: space-between; padding: .72em 0; border-bottom: 1px solid rgba(246, 245, 236, .28); }
 .switch .v { font-weight: 600; }
+.slide { font-size: 1.45em; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(246, 245, 236, .28); }
+/* the line is thin, the area to touch is not */
+.slide input { -webkit-appearance: none; appearance: none; width: 9.4em; height: 2.75em; margin: 0; background: none; touch-action: none; cursor: pointer; }
+.slide input::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--light) var(--v), rgba(246, 245, 236, .32) var(--v)); }
+.slide input::-moz-range-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--light) var(--v), rgba(246, 245, 236, .32) var(--v)); }
+.slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 1.35em; height: 1.35em; margin-top: calc(1.5px - .675em); border-radius: 50%; background: var(--light); box-shadow: 0 1px 5px rgba(8, 24, 22, .45); }
+.slide input::-moz-range-thumb { width: 1.35em; height: 1.35em; border: 0; border-radius: 50%; background: var(--light); }
+.slide input:focus-visible { outline: 2px solid var(--light); outline-offset: 2px; }
 #ui .fine { font-size: .95em; opacity: .7; margin: .9em 0 0; }
 .album { overflow-y: auto; touch-action: pan-y; padding: 1.6em calc(3em + var(--sr)) 3em calc(3em + var(--sl)); }
 .album .empty { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); width: 24em; font-size: 1.6em; line-height: 1.4; text-align: center; }

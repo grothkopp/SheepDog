@@ -74,7 +74,7 @@ export class UI {
     const foot = el('div', 'foot');
     const add = (label, f) => { const b = el('button', 'plain', label); b.addEventListener('click', f); foot.append(b); return b; };
     add(L.album, () => this.showAlbum());
-    add(store.sound || store.music ? `${L.sound} ${L.on}` : `${L.sound} ${L.off}`, () => { const v = !(store.sound || store.music); store.sound = store.music = v; save(); this.on.settings(); this.#title(); });
+    add(L.settings, () => this.showSettings());
     add(getLang() === 'de' ? 'English' : 'Deutsch', () => { store.lang = getLang() === 'de' ? 'en' : 'de'; save(); setLang(store.lang); this.relabel(); });
     box.append(name, post, foot);
   }
@@ -83,10 +83,10 @@ export class UI {
   show(state) {
     this.state = state;
     const c = this.root.classList;
-    c.remove('is-title', 'is-play', 'is-pause', 'is-done', 'is-album');
+    c.remove('is-title', 'is-play', 'is-pause', 'is-done', 'is-album', 'is-set');
     c.add(`is-${state}`);
     if (state === 'title') this.#title();
-    if (state === 'pause') this.#pause();
+    if (state === 'pause' || state === 'set') this.#pause();
     this.wake();
   }
   setVeil(on) { this.veil.classList.toggle('on', on); }
@@ -105,19 +105,33 @@ export class UI {
   }
   dismissCard() { this.card.classList.remove('on'); }
 
+  /** The settings alone, from the signpost. */
+  showSettings() { this.on.halt(true); this.show('set'); }
+
   #pause() {
     const L = t(), m = this.pauseMenu;
     m.replaceChildren();
     const col = el('div', 'col');
     const big = (label, f, cls = '') => { const b = el('button', `line ${cls}`, label); b.addEventListener('click', f); col.append(b); };
-    big(L.resume, () => this.on.resume(), 'first');
-    big(L.restart, () => this.on.restart());
-    big(L.album, () => this.showAlbum());
-    big(L.map, () => this.on.map());
+    if (this.state === 'set') big(L.close, () => { this.on.halt(false); this.show('title'); }, 'first');
+    else {
+      big(L.resume, () => this.on.resume(), 'first');
+      big(L.restart, () => this.on.restart());
+      big(L.album, () => this.showAlbum());
+      big(L.map, () => this.on.map());
+    }
     const set = el('div', 'col set');
     const sw = (label, val, f) => { const b = el('button', 'switch', `<span>${label}</span><span class="v">${val}</span>`); b.addEventListener('click', () => { f(); save(); this.on.settings(); this.#pause(); }); set.append(b); };
-    sw(L.sound, store.sound ? L.on : L.off, () => { store.sound = !store.sound; });
-    sw(L.music, store.music ? L.on : L.off, () => { store.music = !store.music; });
+    const slide = (label, key, done) => {
+      const b = el('label', 'slide', `<span>${label}</span><input type="range" min="0" max="100" step="1" value="${Math.round(store[key] * 100)}">`), i = b.lastChild;
+      const paint = () => i.style.setProperty('--v', `${i.value}%`);
+      i.addEventListener('input', () => { store[key] = i.value / 100; paint(); this.on.settings(); });
+      i.addEventListener('change', () => { save(); done?.(); });
+      paint();
+      set.append(b);
+    };
+    slide(L.music, 'music');
+    slide(L.sound, 'sound', () => this.on.listen()); // a sheep answers, to hear how loud it is
     sw(L.control, L.steer[store.control], () => { const all = Object.keys(L.steer); store.control = all[(all.indexOf(store.control) + 1) % all.length]; });
     sw(L.quality, L.q[this.on.quality()], () => { store.quality = (this.on.quality() + 1) % 3; });
     sw(L.language, getLang() === 'de' ? 'Deutsch' : 'English', () => { store.lang = getLang() === 'de' ? 'en' : 'de'; setLang(store.lang); setTimeout(() => this.relabel()); });
@@ -133,7 +147,7 @@ export class UI {
     this.on.halt(true);
     const kinds = Object.keys(L.seen).filter((k) => store.photos[k]);
     const b = el('button', 'plain back', L.close);
-    b.addEventListener('click', () => { this.show(back); if (back === 'play') this.on.halt(false); });
+    b.addEventListener('click', () => { this.show(back); if (back !== 'pause') this.on.halt(false); });
     a.append(b);
     if (!kinds.length) a.append(el('p', 'empty', L.albumEmpty));
     else {
