@@ -134,7 +134,7 @@ export class Ground {
         // sand and shingle, dark and shiny when wet
         float wy = textureLod(tWater, p/LAND + 0.5, 0.0).r;
         float above = vWPos.y - wy;
-        vec3 sand = mix(${glsl('#c4ab7c')}, ${glsl('#e0cda0')}, b1+0.5) * (1.0 + b3*0.16 + b2*0.14);
+        vec3 sand = mix(${glsl('#ad9d80')}, ${glsl('#d3c5a6')}, b1+0.5) * (1.0 + b3*0.16 + b2*0.14);
         float ripple = sin((p.y + b1*5.0)*3.2 + p.x*0.4);
         sand *= 1.0 + ripple*0.035;
         sand *= mix(0.60, 1.0, smoothstep(0.05, 0.75 + b1*0.5, above));
@@ -154,7 +154,9 @@ export class Ground {
         rock = mix(rock, ${glsl('#5f7a35')}, smoothstep(0.70, 0.95, ledge + (b1 + b2)*0.8)*0.6*smoothstep(3.0, 9.0, vWPos.y));
         float steep = smoothstep(0.80, 0.66, vWN.y + (b1+b2)*0.16 + (st-0.5)*0.12);
         col = mix(col, rock, steep);
-        col *= mix(1.0, 0.55, smoothstep(0.8, 0.0, vWPos.y)*steep);
+        // where the swell reaches, rock is black and wet, with a belt of weed
+        float tide = smoothstep(4.4, 1.6, vWPos.y + (b1 + b2)*2.2)*max(steep, 1.0 - smoothstep(0.1, 0.4, c.b))*step(wy, 0.01);
+        col = mix(col, mix(${glsl('#23281f')}, ${glsl('#4a4a26')}, smoothstep(0.5, 0.75, joint))*(0.75 + st*0.6), tide*0.88);
         // paths trodden by the flock: silver dew is wiped off, long grass lies flat
         float tr = trailAt(p);
         float dew = uDew * (1.0-steep) * (1.0-dirt) * (0.55+b3);

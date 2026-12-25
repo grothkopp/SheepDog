@@ -120,6 +120,8 @@ export class UI {
     sw(L.control, L.steer[store.control], () => { const all = Object.keys(L.steer); store.control = all[(all.indexOf(store.control) + 1) % all.length]; });
     sw(L.quality, L.q[this.on.quality()], () => { store.quality = (this.on.quality() + 1) % 3; });
     sw(L.language, getLang() === 'de' ? 'Deutsch' : 'English', () => { store.lang = getLang() === 'de' ? 'en' : 'de'; setLang(store.lang); setTimeout(() => this.relabel()); });
+    const p = this.on.picture();
+    set.append(el('p', 'fine', L.picture(p)));
     m.append(col, set);
   }
 
