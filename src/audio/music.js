@@ -6,11 +6,15 @@ export const SONGS = {
   mist: { file: 'mist-over-the-green-hills.mp3', key: 45 }, // A major
   dusk: { file: 'cliffs-at-dusk.mp3', key: 41 },            // F major, D minor
 };
-/** What plays where. The first one belongs to the place, the others take over after it. */
+/**
+ * What plays where: under the name of a level (meadow-noon), of its place (meadow) or of its time of day (noon),
+ * whichever is found first. The first song belongs to it, the others take over after it.
+ */
 export const PLAN = {
-  title: ['mist', 'dusk'], meadow: ['mist', 'dusk'], cliffs: ['dusk', 'mist'], strand: ['dusk', 'mist'],
-  ceann: ['mist', 'dusk'], bridge: ['mist', 'dusk'], home: ['dusk', 'mist'],
+  title: ['mist', 'dusk'], morning: ['mist', 'dusk'], noon: ['mist', 'dusk'], afternoon: ['dusk', 'mist'],
+  'cliffs-noon': ['dusk', 'mist'], 'strand-noon': ['dusk', 'mist'], 'home-noon': ['dusk', 'mist'],
 };
+export const planFor = (name) => { const [place, time] = name.split('-'); return PLAN[name] || PLAN[place] || PLAN[time]; };
 const FADE = 3.5;
 const url = (song) => new URL(`music/${SONGS[song].file}`, globalThis.document?.baseURI ?? 'http://localhost/').href;
 const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
@@ -44,7 +48,7 @@ export class Music {
 
   /** Go to a place: its own song starts, unless it is already playing. */
   scene(name) {
-    const list = PLAN[name] || PLAN.title;
+    const list = planFor(name) || PLAN.title;
     if (this.list === list) return;
     this.list = list;
     if (this.song === list[0]) return;

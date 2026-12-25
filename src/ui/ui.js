@@ -1,7 +1,9 @@
 // Interface layer. Quiet by design: it fades when nothing needs saying.
 import { t, setLang, getLang } from './text.js';
 import { store, save } from './store.js';
-import { LEVELS } from '../levels/index.js';
+import { LEVELS, PLACES } from '../levels/index.js';
+import { TIMES } from '../levels/days.js';
+import { drawMap, INK } from './map.js';
 import { clamp } from '../core.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -11,6 +13,11 @@ const ICON = {
   bark: svg('<g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 37c-1-9 1-17 7-21l-1-8 7 5c5 0 8 2 11 6l-1 4-8 2 5 5-6 2c-3 0-5 2-5 5"/><path d="M38 21l5-3M39 28h6M37 34l4 3"/></g><circle cx="22.5" cy="19" r="1.7" fill="currentColor"/>'),
   pause: svg('<path d="M18 14v20M30 14v20" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>'),
 };
+
+/** The sun's way over the horizon with its three stations; those already walked are filled. */
+const STATION = { morning: [9, 17], noon: [24, 6.5], afternoon: [39, 17] };
+const count = (lv) => lv.sheep.reduce((a, g) => a + g.n, 0);
+const arch = (list) => svg(`<path d="M3 23h42" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9 17Q24 -4 39 17" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 2.6" opacity=".6"/>${list.map(([t, on]) => { const [x, y] = STATION[t]; return `<circle cx="${x}" cy="${y}" r="4.6" fill="${on ? '#e59a1c' : '#fdfcf6'}" stroke="currentColor" stroke-width="1.7"/>`; }).join('')}`, '0 0 48 26');
 
 export class UI {
   constructor(on) {
@@ -42,12 +49,13 @@ export class UI {
     this.pin = el('div', 'pin', svg('<path d="M15 15v20M33 15v20M15 20h18M15 28h18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>'));
     // --- signpost (title) ---
     this.title = el('div', 'title');
+    this.day = el('div', 'sheet day');
     this.pauseMenu = el('div', 'sheet pausemenu');
     this.album = el('div', 'sheet album');
     this.done = el('div', 'done');
     this.rotate = el('div', 'rotate', `<div>${svg('<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="17" y="7" width="15" height="27" rx="3" opacity=".35"/><rect x="8" y="25" width="29" height="15" rx="3"/><path d="M38 12c4 2 6 6 5 11m0 0l-3-3m3 3l3-3"/></g>')}<p>${L.rotate}</p></div>`);
     this.veil = el('div', 'veil', `<p>${L.loading}</p>`);
-    this.root.append(hud, this.pin, this.card, this.toast, this.title, this.done, this.pauseMenu, this.album, this.rotate, this.veil);
+    this.root.append(hud, this.pin, this.card, this.toast, this.title, this.done, this.day, this.pauseMenu, this.album, this.rotate, this.veil);
     const tap = (b, f) => b.addEventListener('click', (e) => { e.stopPropagation(); f(); });
     tap(this.pauseBtn, () => this.on.pause());
     tap(this.compass, () => this.on.lookAtStray());
@@ -66,24 +74,45 @@ export class UI {
     name.lang = 'en'; // the name stays the same in every language
     const post = el('div', 'post');
     post.append(el('div', 'pole'));
-    LEVELS.forEach((lv, i) => {
-      const [ga, tr] = L.places[lv.id], b = el('button', `finger f${i}${store.done[lv.id] ? ' been' : ''}`, `<span class="plate"><em lang="ga">${ga}</em><b>${tr}<small>${L.season[lv.season]}</small></b></span><i class="km">${lv.sheep.reduce((a, g) => a + g.n, 0)}${ICON.sheep}</i>`);
-      b.addEventListener('click', () => this.on.play(lv.id));
+    PLACES.forEach((p, i) => {
+      const [ga, tr] = L.places[p.id], b = el('button', `finger f${i}`, `<span class="plate"><em lang="ga">${ga}</em><b>${tr}<small>${L.season[p.season]}</small></b></span><i class="km">${arch(TIMES.map((t) => [t, store.done[`${p.id}-${t}`]]))}</i>`);
+      b.addEventListener('click', () => this.showDay(p));
       post.append(b);
     });
+    // one tap to where the year goes on
+    const next = LEVELS.find((l) => !store.done[l.id]) || LEVELS[0], fresh = next === LEVELS[0];
+    const go = el('button', 'pill main go', `${fresh ? L.play : L.on}<small>${L.places[next.place][1]}, ${L.time[next.time]}</small>`);
+    go.addEventListener('click', () => this.on.play(next.id));
     const foot = el('div', 'foot');
     const add = (label, f) => { const b = el('button', 'plain', label); b.addEventListener('click', f); foot.append(b); return b; };
     add(L.album, () => this.showAlbum());
     add(L.settings, () => this.showSettings());
     add(getLang() === 'de' ? 'English' : 'Deutsch', () => { store.lang = getLang() === 'de' ? 'en' : 'de'; save(); setLang(store.lang); this.relabel(); });
-    box.append(name, post, foot);
+    box.append(name, go, post, foot);
   }
-  relabel() { const state = this.state; this.#build(); this.show(state); this.veil.classList.remove('on'); }
+
+  /** A day at one place: its map with the three ways, and beside it morning, noon and afternoon to choose from. */
+  showDay(place) {
+    const L = t(), [ga, tr] = L.places[place.id], d = this.day, list = el('div', 'hours');
+    d.replaceChildren();
+    list.append(el('h2', '', `<span lang="ga">${ga}</span><small>${tr} · ${L.season[place.season]}</small>`));
+    for (const lv of LEVELS.filter((l) => l.place === place.id)) {
+      const b = el('button', 'hour', `<i class="sun">${arch([[lv.time, store.done[lv.id]]])}</i><span><b>${L.time[lv.time]}</b>${L.goal[lv.id]}</span><i class="n">${count(lv)}${ICON.sheep}</i>`);
+      b.style.setProperty('--hue', INK[lv.time]);
+      b.addEventListener('click', () => this.on.play(lv.id));
+      list.append(b);
+    }
+    const back = el('button', 'plain back', L.close);
+    back.addEventListener('click', () => this.show('title'));
+    d.append(el('div', 'chart', drawMap(place)), list, back);
+    this.show('day');
+  }
+  relabel() { const state = this.state === 'day' ? 'title' : this.state; this.#build(); this.show(state); this.veil.classList.remove('on'); }
 
   show(state) {
     this.state = state;
     const c = this.root.classList;
-    c.remove('is-title', 'is-play', 'is-pause', 'is-done', 'is-album', 'is-set');
+    c.remove('is-title', 'is-play', 'is-pause', 'is-done', 'is-album', 'is-set', 'is-day');
     c.add(`is-${state}`);
     if (state === 'title') this.#title();
     if (state === 'pause' || state === 'set') this.#pause();
@@ -92,8 +121,8 @@ export class UI {
   setVeil(on) { this.veil.classList.toggle('on', on); }
 
   arrive(level) {
-    const [ga, tr] = t().places[level.id];
-    this.card.innerHTML = `<em lang="ga">${ga}</em><b>${tr} · ${t().season[level.season]}</b><p>${t().goal[level.id]}</p>`;
+    const L = t(), [ga, tr] = L.places[level.place];
+    this.card.innerHTML = `<em lang="ga">${ga}</em><b>${tr} · ${L.when(level.season, level.time)}</b><p>${L.goal[level.id]}</p>`;
     this.card.classList.add('on');
     clearTimeout(this.cardT);
     this.cardT = setTimeout(() => this.card.classList.remove('on'), 5600);
@@ -170,8 +199,8 @@ export class UI {
     const row = el('div', 'row'), b1 = el('button', 'pill', L.stay);
     b1.addEventListener('click', () => this.on.stay());
     row.append(b1);
-    const b2 = el('button', 'pill main', next ? `${L.next}<em lang="ga">${L.places[next][0]}</em>` : L.map);
-    b2.addEventListener('click', () => (next ? this.on.play(next) : this.on.map()));
+    const b2 = el('button', 'pill main', next ? `${L.next}<em>${next.place === level.place ? L.time[next.time] : L.places[next.place][1]}</em>` : L.map);
+    b2.addEventListener('click', () => (next ? this.on.play(next.id) : this.on.map()));
     row.append(b2);
     d.append(row);
     this.show('done');

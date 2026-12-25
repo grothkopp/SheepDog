@@ -29,7 +29,7 @@ test('feet stay near the ground', { skip }, () => {
 });
 
 test('dog and flock go through all their moods', { skip }, () => {
-  const land = new Land(byId('meadow')), dog = new Dog(land, ...byId('meadow').dog), flock = new Flock(land, 5), pip = new Collie(dog, pack('dog')), sheep = pack('sheep');
+  const land = new Land(byId('meadow-morning')), dog = new Dog(land, ...byId('meadow-morning').dog), flock = new Flock(land, 5), pip = new Collie(dog, pack('dog')), sheep = pack('sheep');
   sheep.bake();
   const fold = new Fold(flock.sheep, sheep, 1), fine = (a) => a.every(Number.isFinite), seen = new Set();
   const step = (secs, f = () => {}) => { for (let t = 0; t < secs; t += 1 / 30) { f(t); dog.update(1 / 30, flock, false); flock.update(1 / 30, dog); dog.gaze = flock.main; pip.update(1 / 30, land); fold.update(null, 1 / 30); for (const k in pip.w) seen.add(k); } };

@@ -68,6 +68,6 @@ export const COVERS = {
   lawn: { col: '#5f9a30', a: 0.6, len: 0.1 },
   long: { col: '#6d7a30', a: 0.5, len: 1 },
   shell: { col: '#e4dccb', a: 0.85, len: 0 },
-  leaves: { col: '#a8602a', a: 0.6, len: 0.2 },
+  fallen: { col: '#a8602a', a: 0.6, len: 0.2 },
   ice: { col: '#9fb8c4', a: 0.95, len: 0 },
 };

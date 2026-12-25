@@ -30,8 +30,10 @@ export class Land {
     this.rocks = [];
     this.shrubs = [];
     this.houses = (level.houses || []).map((h) => ({ w: 5, d: 9, kind: 'cottage', ...h }));
-    this.goal = { ...level.goal };
-    this.#pen();
+    // a place has several goals; the one of the day is open, the pens of the others are shut
+    this.goals = Object.fromEntries(Object.entries(level.goals || { main: level.goal }).map(([k, g]) => [k, { ...g }]));
+    this.goal = this.goals[level.to] || this.goals.main;
+    for (const g of Object.values(this.goals)) this.#pen(g);
     this.#riverLevels();
     this.#heights();
     this.#placeBridges();
@@ -44,8 +46,7 @@ export class Land {
 
   // ---- heights -------------------------------------------------------------
 
-  #pen() {
-    const g = this.goal;
+  #pen(g) {
     if (g.type !== 'pen') return;
     // rectangle with a gate in the middle of one side
     const { x, z, w, d, yaw = 0, gate = 5, side = 's' } = g;
@@ -66,6 +67,7 @@ export class Land {
         this.walls.push({ kind: g.wall || 'fence', style: g.style, pts: [T(...M1), T(...B)], straight: true });
         g.gateA = T(...M0);
         g.gateB = T(...M1);
+        if (g !== this.goal) this.walls.push({ kind: 'gate', pts: [g.gateA, g.gateB], straight: true });
         g.gateMid = [(g.gateA[0] + g.gateB[0]) / 2, (g.gateA[1] + g.gateB[1]) / 2];
         g.out = [nx * c + nz * s, -nx * s + nz * c];
       }
@@ -294,7 +296,7 @@ export class Land {
     for (const t of this.trees) disc(t.x, t.z, t.scale * 0.6, 1.6, 1, 0.7);
     for (const w of this.walls) for (let i = 0; i < w.pts.length - 1; i++) {
       const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5);
-      for (let k = 0; k < n; k++) disc(lerp(ax, bx, k / n), lerp(az, bz, k / n), w.kind === 'fence' ? 0.1 : 0.45, w.kind === 'fence' ? 0.5 : 0.7, 1, w.kind === 'fence' ? 0.35 : 0.8);
+      for (let k = 0; k < n; k++) disc(lerp(ax, bx, k / n), lerp(az, bz, k / n), w.kind !== 'wall' ? 0.1 : 0.45, w.kind !== 'wall' ? 0.5 : 0.7, 1, w.kind !== 'wall' ? 0.35 : 0.8);
     }
     return out;
   }
@@ -396,9 +398,8 @@ export class Land {
     if (path && this.cover(x, z, 0) > 0.12) return false;
     if (this.height(x, z) < this.water(x, z) + 0.3) return false;
     if (this.slope(x, z) > 0.9) return false;
-    if (Math.hypot(x - this.level.dog[0], z - this.level.dog[1]) < 6 + r) return false; // a clear first look at Pip
-    const g = this.goal;
-    if (g.type === 'pen') {
+    if ((this.level.starts || [this.level.dog]).some((d) => Math.hypot(x - d[0], z - d[1]) < 6 + r)) return false; // a clear first look at Pip
+    for (const g of Object.values(this.goals)) if (g.type === 'pen') {
       if (Math.hypot(x - g.x, z - g.z) < Math.hypot(g.w, g.d) / 2 + 1.5 + r) return false;
       const mx = g.gateMid[0] + g.out[0] * 9, mz = g.gateMid[1] + g.out[1] * 9;
       if (Math.hypot(x - mx, z - mz) < 9 + r) return false;
@@ -491,14 +492,14 @@ export class Land {
       this.shrubs.push({ kind: 'hedge', x, z, y: this.height(x, z) + 0.35, scale: rng.range(0.62, 1.0), rot: rng() * TAU, soft: 1 });
     }
     // the mower and the sheep never reach the foot of a wall
-    for (const w of this.walls) for (let i = 0; i < w.pts.length - 1; i++) {
+    for (const w of this.walls) if (w.kind !== 'gate') for (let i = 0; i < w.pts.length - 1; i++) {
       const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1], l = Math.hypot(bx - ax, bz - az) || 1;
       for (let d = rng() * 3; d < l; d += rng.range(0.8, 5)) {
         const q = rng.sign() * rng.range(0.45, 0.75), x = ax + ((bx - ax) * d - (bz - az) * q) / l, z = az + ((bz - az) * d + (bx - ax) * q) / l;
         if (this.cover(x, z, 2) < 0.2 && this.cover(x, z, 0) < 0.3) this.shrubs.push({ kind: rng() < 0.22 ? 'fern' : 'tussock', x, z, y: this.height(x, z), scale: rng.range(0.4, 0.85), rot: rng() * TAU });
       }
     }
-    const tufts = { kind: 'tussock', x: 0, z: 0, rx: 125, n: 260 };
+    const tufts = { kind: 'tussock', x: 0, z: 0, rx: 145, n: 340 };
     for (const s of [...(lv.shrubs || []), tufts]) {
       let tries = s.n * 6, n = 0;
       while (n < s.n && tries-- > 0) {
@@ -555,7 +556,7 @@ export class Land {
     const circle = (F, x, z, r) => seg(F, x, z, x, z, r);
 
     for (const w of this.walls) {
-      const r = w.kind === 'fence' ? 0.18 : 0.42;
+      const r = w.kind === 'wall' ? 0.42 : 0.18;
       for (let i = 0; i < w.pts.length - 1; i++) {
         const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1];
         seg(S, ax, az, bx, bz, r);
@@ -567,6 +568,14 @@ export class Land {
       const A = [b.x - b.c * e + ox, b.z - b.s * e + oz], B = [b.x + b.c * e + ox, b.z + b.s * e + oz];
       seg(S, ...A, ...B, 0.15);
       seg(J, ...A, ...B, 0.1); // a dog simply jumps off
+      // no pocket between the railing and the bank: a slanting line from its end to the water leads sheep onto the deck
+      for (const q of [-1, 1]) {
+        const C = q < 0 ? A : B, vx = (-b.c * q - b.s * s) * Math.SQRT1_2, vz = (-b.s * q + b.c * s) * Math.SQRT1_2;
+        for (let l = 1; l < 7; l += 0.5) {
+          const x = C[0] + vx * l, z = C[1] + vz * l;
+          if (this.height(x, z) < this.water(x, z) + 0.02) { seg(S, ...C, x, z, 0.15); break; }
+        }
+      }
     }
     for (const t of this.trees) {
       const r = { oak: 0.75, ash: 0.45, thorn: 0.35, spruce: 0.4, birch: 0.25, rowan: 0.25, beech: 0.65, apple: 0.3 }[t.type] * t.scale;
@@ -682,8 +691,7 @@ export class Land {
     return out;
   }
 
-  inGoal(x, z, margin = 0) {
-    const g = this.goal;
+  inGoal(x, z, margin = 0, g = this.goal) {
     if (g.type === 'pen') {
       if (!inPoly(g.poly, x, z)) return false;
       return !margin || (x - g.gateMid[0]) * -g.out[0] + (z - g.gateMid[1]) * -g.out[1] > margin;

@@ -1,5 +1,6 @@
 import { initGlobals, installChunks } from './gfx/globals.js';
 import { Game } from './game.js';
+import { byId } from './levels/index.js';
 
 installChunks();
 initGlobals();
@@ -17,5 +18,5 @@ function loop(now) {
 }
 
 game.ui.setVeil(true);
-if (start) game.play(start); else game.toTitle();
+if (byId(start)) game.play(start); else game.toTitle();
 requestAnimationFrame(loop);

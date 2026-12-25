@@ -4,6 +4,7 @@
 //   r       space kept free of random stones and shrubs
 //   solid   [u, v, r] or [u, v, u2, v2, r]: nobody walks through
 //   worn    [u, v, r, strength]: trodden earth
+//   smoke   [u, v, height]: where it rises from
 //   ground  [cover, u, v, r, rz, yaw]: see COVERS in levels/seasons.js
 //   rocks   [u, v, r, sy], trees [type, u, v, scale], shrubs [kind, u, v, scale]
 //   walls   { pts, kind, style }
@@ -38,7 +39,18 @@ export const NOOKS = {
     r: 5, solid: [], rocks: [[0, 0, 0.9, 0.9], [1.1, 0.5, 0.6, 0.7], [-1, 0.4, 0.7, 0.8], [0.4, -0.9, 0.6, 1], [1.7, 1.7, 0.3, 0.6], [-1.3, 1.6, 0.26, 0.6]],
     shrubs: [['iris', -0.8, 2.3, 0.9], ['iris', 1.1, 2.7, 1], ['iris', 0.3, 4.0, 1.1], ['reed', -1.6, 3.4, 0.7], ['reed', 2.0, 4.2, 0.7]], ground: [['rushes', 0.2, 4, 3, 5]],
   },
+  fairytree: { // a lone old hawthorn nobody would dare to cut, with a small door between its roots
+    r: 5, solid: [[0, 0, 1.0]], trees: [['thorn', 0, 0, 1.5]], rocks: [[1.9, 0.4, 0.4, 0.8], [-1.6, -1.2, 0.5, 0.9], [0.8, -1.8, 0.34, 0.8]],
+    shrubs: [...ring(12, 3.6, (u, v, i) => ['toadstool', u + Math.sin(i * 5) * 0.3, v + Math.cos(i * 7) * 0.3, 0.6 + (i % 3) * 0.16]), ['primrose', 1.5, 1.4, 1], ['primrose', -1.4, 1.3, 1.1], ['foxglove', -1.9, 0.1, 0.8]],
+    ground: [['bluebell', 0, -2.4, 6, 3]],
+  },
+  charcoal: { // a charcoal burner's clearing: the smoking mound and a hut of poles and sods
+    r: 6, smoke: [0, 0, 1.9], solid: [[0, 0, 2.0], [-4.6, 1.2, 1.3]], worn: [[0, 0, 4.2, 0.9], [-3, 3, 1.8, 0.5]], shrubs: [['fern', -6.2, 0.2, 1], ['fern', -5.4, 3.0, 0.9], ['foxglove', -6, 2.2, 0.9]],
+  },
   // ---- summer cliffs
+  beacon: { // iron fire basket for the boats, on a cairn at the outermost point
+    r: 3.5, solid: [[0, 0, 1.1]], worn: [[0, 2, 1.6, 0.5]], ground: [['thrift', 0, 0, 7, 5]], shrubs: [['thrift', 1.7, 0.9, 1.1], ['thrift', -1.6, 1.0, 1], ['thrift', -1.2, -1.6, 1.2]],
+  },
   clochan: { // two dry stone beehive huts
     r: 8, solid: [[-2.6, 0, 2.5], [2.6, -1.2, 2.0], [0, -0.6, 0.8]], worn: [[-2.2, 3.4, 2, 0.6], [2.4, 1.8, 1.6, 0.5]],
     walls: [{ pts: [[-6.6, 3.2], [-7, -1.2], [-4.6, -4.8], [0.4, -5.2], [4.6, -4.6], [6.4, -1.4], [6, 2.4]], style: 'slab', h: 0.7 }],
@@ -69,7 +81,16 @@ export const NOOKS = {
   hayrick: { r: 4.5, solid: [[0, 0, 1.7]], worn: [[0, 2.2, 2, 0.4]], ground: [['stubble', 0, 0, 4.2, 4]] },
   toadstools: { r: 4, solid: [], shrubs: ring(11, 2.3, (u, v, i) => ['toadstool', u + Math.sin(i * 7) * 0.25, v + Math.cos(i * 5) * 0.25, 0.8 + (i % 3) * 0.25]), ground: [['lawn', 0, 0, 2.2, 2]] },
   cart: { r: 3, solid: [[-1, 0, 1, 0, 0.8]], worn: [] },
+  crannog: { // a round house on piles in the lough, as people here lived two thousand years ago; the causeway comes from the +v side
+    r: 6, wet: [0, 0], solid: [],
+  },
+  bothy: { // the woodcutter's hut, with a saw-horse and split logs
+    r: 6.5, smoke: [2.45, -0.3, 4.4], solid: [[-1.1, 0, 1.1, 0, 1.7], [3.7, 1.9, 0.8]], worn: [[0, 3, 2.6, 0.7]], shrubs: [['fern', -3.6, 0.6, 1], ['fern', -3.2, -1.6, 1.1], ['toadstool', 2.6, -2.2, 1], ['toadstool', 2.2, -2.7, 0.8]], ground: [['fallen', 0, 0, 7, 6]],
+  },
   // ---- the strand at high summer
+  whalebone: { // the jaw of a whale, set up as an arch over the path (the way through is along v)
+    r: 5, solid: [[-2.7, 0, 0.45], [2.7, 0, 0.45]], worn: [[0, 0, 2.2, 0.5]], ground: [['shell', 0, 0, 4, 2]], shrubs: [['thrift', -3.6, 0.7, 1.1], ['thrift', 3.7, -0.4, 1], ['marram', 3.8, 1.2, 1], ['marram', -3.9, -1, 1.1]],
+  },
   chapel: { // roofless chapel with a high cross and old graves
     r: 11, solid: [[-3.6, -2.6, 3.6, -2.6, 0.5], [-3.6, 2.6, 3.6, 2.6, 0.5], [3.6, -2.6, 3.6, 2.6, 0.5], [-3.6, -2.6, -3.6, -1.2, 0.5], [-3.6, 2.6, -3.6, 1.2, 0.5], [-7.2, 0.4, 0.8]],
     worn: [[-5, 0.2, 1.8, 0.6]], ground: [['daisy', -4, 5, 5.5, 3], ['lawn', 0, 0, 3.4, 2.4]],
@@ -95,7 +116,11 @@ export const NOOKS = {
   haycocks: { r: 8, solid: [[-4.6, -1.8, 1], [0.4, -3.2, 1.15], [4.8, -0.6, 1], [-1.4, 2.6, 1.05]], ground: [['hay', 0, 0, 10, 7]] },
   hencoop: { r: 3.5, solid: [[-0.8, 0, 0.8, 0, 0.75]], worn: [[0, 1.8, 2.2, 0.8]] },
   potatoes: { r: 7, solid: [], ground: [['ridges', 0, 0, 6.4, 4]], walls: [{ pts: [[-7.6, 5], [-7.8, -4.8], [7.4, -5.2], [7.8, 4.6]], style: 'slab', h: 0.75, straight: true }] },
+  shelter: { // lean-to for bad nights, with a hay rack and a salt stone
+    r: 6, solid: [[-2.6, -0.4, 2.6, -0.4, 1.1]], worn: [[0, 2.4, 2.8, 0.7]], shrubs: [['fern', -4.4, 0.4, 1], ['montbretia', 4.3, 0.9, 1.1], ['montbretia', 4.7, 0.1, 0.9]],
+  },
   // ---- winter at home
+  sledge: { r: 3, solid: [[-0.8, 0, 0.8, 0, 0.7]], worn: [[0, 1.6, 1.8, 0.5]] }, // hay is brought out on runners
   church: { r: 9, solid: [[-2.6, 0, 3.4, 0, 2.7], [-5.4, 0, 1.6]], worn: [[-7.6, 0, 2.4, 0.6]], walls: [{ pts: [[-10.6, 2.6], [-9.6, 6.6], [0, 7.4], [7.6, 6.4], [8.8, 0], [7.6, -6.2], [-0.6, -7.2], [-9.4, -6.4], [-10.6, -2.6]], style: 'neat', h: 0.8 }], trees: [['spruce', 5.6, 4.6, 0.75]], rocks: [] },
   snowman: { r: 3.5, solid: [[0, 0, 0.8], [2.0, 0.6, 0.5]] },
   lighttree: { r: 4, solid: [[0, 0, 1.2]], worn: [[0, 0, 3, 0.3]] },

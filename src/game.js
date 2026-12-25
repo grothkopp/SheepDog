@@ -124,7 +124,7 @@ export class Game {
     this.rig.yaw = this.rig.yawWish = level.yaw || 0;
     this.rig.glance = this.rig.tour = null;
     this.rig.dist = 40;
-    this.rig.snap(this.dog.x, this.land.ground(this.dog.x, this.dog.z), this.dog.z - 5);
+    this.rig.snap(this.dog.x - Math.sin(this.rig.yaw) * 5, this.land.ground(this.dog.x, this.dog.z), this.dog.z - Math.cos(this.rig.yaw) * 5);
     this.hintT = 0;
     this.met = false;
     this.awayT = 0;
@@ -330,8 +330,8 @@ export class Game {
       if (dog.target) { const dx = dog.target.x - dog.x, dz = dog.target.z - dog.z, l = Math.hypot(dx, dz); if (l > 4.5) { dog.target.x = dog.x + (dx / l) * 4.5; dog.target.z = dog.z + (dz / l) * 4.5; } }
     }
     if (this.finished && land.goal.type === 'zone' && !dog.target) { // stays with the flock as it wanders off to graze
-      const front = Math.max(...flock.sheep.map((s) => s.z));
-      if (dog.z > front + 8) dog.go(flock.sheep.reduce((a, s) => a + s.x, 0) / flock.sheep.length, front + 4.5, false);
+      const [ax, az] = this.#before(4.5), s = Math.sin(rig.yaw), c = Math.cos(rig.yaw);
+      if ((dog.x - ax) * s + (dog.z - az) * c > 3.5) dog.go(ax, az, false);
     }
     dog.petted = Math.max(0, (dog.petted || 0) - dt);
     // what is Pip looking at?
@@ -503,19 +503,25 @@ export class Game {
     G.uHero.value.y = hero;
     G.uFog.value.copy(fog);
     const src = c.toDataURL('image/jpeg', 0.82);
-    store.photos[kind] = { src, at: this.world.level.id };
+    store.photos[kind] = { src, at: this.world.level.place };
     save();
     this.ui.photo(kind, src);
     this.shotCool = 12;
   }
 
+  /** The spot in front of the flock, seen from where the player looks. */
+  #before(off) {
+    const S = this.flock.sheep, s = Math.sin(this.rig.yaw), c = Math.cos(this.rig.yaw), mean = (k) => S.reduce((q, a) => q + a[k], 0) / S.length;
+    const x = mean('x'), z = mean('z'), front = Math.max(...S.map((a) => (a.x - x) * s + (a.z - z) * c)) + off;
+    return [x + s * front, z + c * front];
+  }
+
   #finish(level) {
     this.finished = true;
     // Pip sits down by the gate, or in front of the flock where there is none
-    const g = this.land.goal, S = this.flock.sheep, mid = (k) => S.reduce((q, s) => q + s[k], 0) / S.length;
-    const [mx, mz, off] = g.type === 'pen' ? [...g.gateMid, 3.2] : [mid('x'), Math.max(...S.map((s) => s.z)), 5], [ox, oz] = g.out || [0, 1];
-    this.dog.go(mx + ox * off, mz + oz * off, false);
-    if (this.mate) this.mate.go(mx + ox * off + 2.2, mz + oz * off + 0.6, false);
+    const g = this.land.goal, [x, z] = g.type === 'pen' ? [0, 1].map((k) => g.gateMid[k] + g.out[k] * 3.2) : this.#before(5);
+    this.dog.go(x, z, false);
+    if (this.mate) this.mate.go(x + 2.2 * Math.cos(this.rig.yaw), z - 2.2 * Math.sin(this.rig.yaw), false);
     if (this.mate) this.mate.gaze = { ...this.dog, up: 0.3 };
     store.done[level.id] = (store.done[level.id] || 0) + 1;
     save();
@@ -523,7 +529,7 @@ export class Game {
     this.ui.hint(null);
     this.audio.finale();
     setTimeout(() => this.audio.shepherd('done'), 500);
-    const i = LEVELS.indexOf(level), next = LEVELS[i + 1]?.id;
+    const i = LEVELS.indexOf(level), next = LEVELS[i + 1];
     setTimeout(() => {
       if (this.world.level !== level || !this.finished || this.state !== 'play') return;
       this.state = 'done';

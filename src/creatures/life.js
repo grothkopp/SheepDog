@@ -65,7 +65,7 @@ export class Life {
     }
     if (L.crows) {
       const pts = [];
-      for (let k = 0; k < 400 && pts.length < 7; k++) { const x = r.range(-60, 60), z = r.range(-85, 85); if (land.free(x, z, 4) && land.goalDist(x, z) < 1e6) pts.push([x, z]); }
+      for (let k = 0; k < 400 && pts.length < 7; k++) { const x = r.range(-120, 120), z = r.range(-105, 105); if (land.free(x, z, 4) && land.goalDist(x, z) < 1e6) pts.push([x, z]); }
       this.crows = new Peckers(L.crows, pts, land, { seed: 3, size: 1.25 });
       flyers('crow', this.crows.agents);
       note('crow', this.crows.agents[0]);
@@ -190,7 +190,7 @@ export class Life {
         attribute vec3 aOff; varying float vA; varying float vN;
         void main(){
           vec3 S = vec3(52.0, 26.0, 52.0); vec3 fall = vec3(uWind.x*uWind.z*0.22, -1.0, uWind.y*uWind.z*0.22);
-          vec3 c = vec3(uFocus.x, uFocus.y + 10.0, uFocus.z + 8.0);
+          vec3 c = vec3(uFocus.x, uFocus.y + 10.0, uFocus.z); c.xz += normalize(cameraPosition.xz - uFocus.xz)*8.0;
           vec3 p = c + (fract(aOff + fall*uTime*0.85*vec3(0.5,1.0,0.5)*(0.9+0.2*aOff.x) - c/S + 0.5) - 0.5)*S;
           vec4 mv = viewMatrix*vec4(p,1.0); vec4 tip = viewMatrix*vec4(p - fall*1.1, 1.0);
           vec2 d = normalize(tip.xy - mv.xy); vec4 q = mix(mv, tip, position.y); q.xy += vec2(-d.y, d.x)*position.x*0.013;
@@ -218,7 +218,7 @@ export class Life {
       vertexShader: `${FOG_VERTEX_PARS}
         attribute vec3 aOff; varying vec2 vP; varying float vA; uniform float uFall;
         void main(){
-          vec3 S = vec3(56.0, 24.0, 56.0), c = vec3(uFocus.x, uFocus.y + 9.0, uFocus.z + 8.0);
+          vec3 S = vec3(56.0, 24.0, 56.0), c = vec3(uFocus.x, uFocus.y + 9.0, uFocus.z); c.xz += normalize(cameraPosition.xz - uFocus.xz)*8.0;
           float sp = 0.75 + 0.5*aOff.x;
           vec3 o = vec3(uWind.x*uWindT*0.030, -uTime*0.052*sp, uWind.y*uWindT*0.030) + 0.012*vec3(sin(uTime*0.8 + aOff.y*40.0), 0.0, cos(uTime*0.7 + aOff.x*40.0));
           vec3 p = c + (fract(aOff + o - c/S + 0.5) - 0.5)*S;

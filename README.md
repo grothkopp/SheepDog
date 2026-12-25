@@ -2,7 +2,7 @@
 
 **A Year on Ireland’s Wild Coast**
 
-Ein ruhiges Hütespiel fürs Handy im Querformat. Du führst Pip, einen Border Collie, durch sechs Landschaften in einem kleinen Irland und bringst die Schafe heim. Die Reise folgt dem Jahr: Frühling, Sommer, Erntezeit, Herbst, Winter.
+Ein ruhiges Hütespiel fürs Handy im Querformat. Du führst Pip, einen Border Collie, durch sechs Landschaften in einem kleinen Irland und bringst die Schafe heim. Die Reise folgt dem Jahr: Frühling, Sommer, Erntezeit, Herbst, Winter. Jede Landschaft hat drei Tageszeiten (Morgen, Mittag, Nachmittag) mit eigenem Weg, Ziel, Licht und Wetter, zusammen 18 Level. Die Herde wächst dabei von 16 auf 150 Schafe.
 
 Spielen: https://grothkopp.github.io/SheepDog/
 
@@ -13,10 +13,10 @@ Spielen: https://grothkopp.github.io/SheepDog/
 - **Bellen:** Knopf unten rechts, treibt eine trödelnde Herde an.
 - **Kompass:** unten links. Weiße Punkte sind Schafe, das Gatter ist das Ziel. Antippen schaut kurz zum nächsten verstreuten Schaf.
 - **Zwei Finger:** zoomen und drehen. Ein Tipp auf den liegenden Pip streichelt ihn.
-- **Bailey:** Auf der Landzunge ist ein zweiter Hund dabei und sammelt Verstreute ein. Antippen wechselt den Hund.
+- **Bailey:** Ab der Landzunge ist ein zweiter Hund dabei und sammelt Verstreute ein. Antippen wechselt den Hund.
 - Am Rechner: Maus oder WASD, Leertaste bellt, Q/E dreht, Mausrad zoomt. Umschalt lässt Pip schleichen.
 
-Jede Landschaft zeigt zuerst das Ziel und fliegt dann zu Pip. Eine Berührung kürzt den Flug ab.
+Auf dem Wegweiser öffnet jede Landschaft eine kleine Karte mit ihren drei Wegen. Jedes Level zeigt zuerst das Ziel und fliegt dann zu Pip. Eine Berührung kürzt den Flug ab.
 
 Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick umstellen. Dort gibt es auch Regler für Musik und Effekte, drei Grafikstufen und Englisch. Wird es auf einem Gerät langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück.
 
@@ -25,7 +25,7 @@ Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick 
 ```
 npm install
 npm run dev      # Spiel unter http://localhost:5173
-npm test         # ein Autopilot hütet jede Landschaft zu Ende
+npm test         # ein Autopilot hütet jedes Level zu Ende
 npm run build    # nach dist/
 ```
 
@@ -33,7 +33,7 @@ Jeder Push auf `main` testet, baut und veröffentlicht auf GitHub Pages.
 
 | Ordner | Inhalt |
 | --- | --- |
-| `src/levels` | Landschaften als Daten, dazu Jahreszeiten, Licht- und Wetterstimmungen |
+| `src/levels` | `index.js`: Landschaften als Daten. `days.js`: ihre drei Tageszeiten mit Start, Herde, Weg und Blickrichtung. Dazu Jahreszeiten, Licht- und Wetterstimmungen |
 | `src/world/nooks.js`, `details.js` | Einmalige Ecken: Grundriss (auch für die Laufwege) und Aussehen |
 | `src/sim` | Herde, Hund und Autopilot, ohne Grafik, läuft auch in Node |
 | `src/world` | Gelände, Gras, Wasser, Himmel, Pflanzen, Mauern, Häuser |
@@ -44,7 +44,7 @@ Jeder Push auf `main` testet, baut und veröffentlicht auf GitHub Pages.
 
 Landschaft, Geräusche und die übrigen Tiere entstehen beim Laden aus Code. Hund und Schafe sind gekaufte Modelle mit Animationen in `public/animals`. Ohne diesen Ordner zeichnet das Spiel auch sie selbst.
 
-`?l=cliffs` startet direkt eine Landschaft (`meadow`, `cliffs`, `strand`, `ceann`, `bridge`, `home`).
+`?l=cliffs-noon` startet direkt ein Level (`meadow`, `cliffs`, `strand`, `ceann`, `bridge`, `home`, dahinter `morning`, `noon` oder `afternoon`). Einen einzelnen Test hütet `LEVEL=cliffs-noon SEED=7 npm test`.
 
 ## Lizenz
 

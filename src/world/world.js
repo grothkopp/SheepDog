@@ -20,6 +20,7 @@ export class World {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(0xffffff, 1, 1000); // only switches USE_FOG on, see globals.js
     this.sky = new Sky(quality);
+    this.sky.path = level.sun;
     const L = this.land, mid = level.goal;
     this.sky.mistBase = level.coast ? 1 : Math.min(L.height(mid.x, mid.z), L.height(...level.dog)) - 2.5;
     this.ground = new Ground(L, quality);

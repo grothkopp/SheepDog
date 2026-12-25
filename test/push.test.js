@@ -50,7 +50,7 @@ test('never gets into a tree', () => {
 });
 
 // A push about every second, around the sheep where they are in the way.
-for (const level of LEVELS.filter((l) => ['meadow', 'cliffs', 'bridge'].includes(l.id))) test(`${level.id} can be finished by pushes`, () => {
+for (const level of LEVELS.filter((l) => ['meadow-morning', 'cliffs-afternoon', 'bridge-noon'].includes(l.id))) test(`${level.id} can be finished by pushes`, () => {
   const land = new Land(level), flock = new Flock(land, Number(process.env.SEED || 5)), dog = new Dog(land, ...level.dog), mem = {}, ask = new Dog(land, 0, 0);
   let t = 0, next = 0;
   for (; t < 900 && !flock.allHome; t += DT) {
