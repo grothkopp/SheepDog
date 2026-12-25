@@ -7,6 +7,8 @@ import { lerp, damp, clamp, smooth, angleDelta } from '../core.js';
 const SIZE = 1.85;
 // gait: the pace it was animated at in m/s (at this size) and its length in seconds
 const GAITS = ['walk', 'trot', 'run', 'fast'], PACE = { creep: 0.9, walk: 1.2, trot: 3.5, run: 5.6, fast: 8.6 };
+// from which pace to which he changes from one gait into the next; he likes to run
+const CHANGE = [[1.4, 2.3], [2.8, 3.8], [6.0, 7.8]];
 const PASTIME = ['idle2', 'idle7', 'idle3', 'idle2', 'idle6', 'idle7', 'idle4', 'scratch'];
 
 export class Collie {
@@ -20,7 +22,7 @@ export class Collie {
     this.Q = new Float32Array(n * 4); this.P = new Float32Array(n * 3); this.W = new Float32Array(n * 12);
     this.w = { idle: 1 };        // weights of the animations as they are now
     this.tint = [coat ? 1.1 : 0.98, coat ? 1.08 : 1.03, coat ? 1.06 : 1.14, coat];
-    Object.assign(this, { t: Math.random() * 9, cycle: 0, rest: 'stand', restT: 0, past: 'idle', pastT: 0, look: 0, lookY: 0, pitch: 0, turn: 0, barks: 0 });
+    Object.assign(this, { t: Math.random() * 9, cycle: 0, rest: 'stand', restT: 0, past: 'idle', pastT: 0, look: 0, lookY: 0, pitch: 0, turn: 0, beat: 0 });
     const id = pack.id;
     this.neck = id.neck; this.head = id.head; this.jaw = id.mouth; this.tail = [id.Tail_01, id.Tail_02, id.Tail_03, id.Tail_04];
   }
@@ -32,7 +34,7 @@ export class Collie {
 
     // --- which animations, and how much of each ---
     const swim = smooth(0.35, 0.8, s.swim), hop = s.hop > 0 ? 1 : 0, move = smooth(0.08, 0.5, sp);
-    let quick = 9;
+    let quick = s.run?.t < 0.35 ? 18 : 9; // out of the blocks at once
     const pose = sp > 0.3 || swim > 0.5 ? 'stand' : s.pose;
     if (pose !== this.rest) { this.rest = pose; this.restT = 0; this.past = 'idle'; this.pastT = 0; }
     if (hop) { want.jump = 1; quick = 18; }
@@ -42,9 +44,10 @@ export class Collie {
       if (move > 0) {
         // slow and near sheep he stalks, otherwise he simply walks
         const g = s.gaze, near = g && g.x != null && !s.petted ? smooth(24, 13, Math.hypot(g.x - s.x, g.z - s.z) - (g.r || 0)) : 0, stalk = near * smooth(3.0, 2.2, sp);
+        const aim = s.run ? Math.max(sp, 0.75 * Math.min(s.run.v, 0.9 + s.run.left * 1.25)) : sp; // sent off fast, he gallops from the first step
         let i = 0;
-        while (i < 2 && sp > PACE[GAITS[i + 1]]) i++;
-        const u = smooth(0.3, 0.75, (sp - PACE[GAITS[i]]) / (PACE[GAITS[i + 1]] - PACE[GAITS[i]]));
+        while (i < 2 && aim > CHANGE[i][1]) i++;
+        const u = smooth(CHANGE[i][0], CHANGE[i][1], aim);
         for (const [g2, k] of [[GAITS[i], 1 - u], [GAITS[i + 1], u]]) {
           if (k < 0.01) continue;
           const v = k * move * dry * (1 - stalk), side = clamp(Math.abs(this.turn) * 1.3);
@@ -65,7 +68,7 @@ export class Collie {
     // --- all gaits share one cycle, so that the feet stay together when one turns into another ---
     let rate = 0, moving = 0;
     for (const n in w) { const base = n.replace(/[LR]$/, ''); if (PACE[base]) { rate += w[n] * sp / (PACE[base] * clips[n].n / 24); moving += w[n]; } }
-    if (moving > 0) this.cycle += dt * clamp(rate / moving, 0.5, 3.4);
+    if (moving > 0) this.cycle += dt * clamp(rate / moving, 0.5 + 0.9 * clamp((w.run || 0) + (w.fast || 0)), 3.4);
 
     const { Q, P, W } = this;
     Q.fill(0); P.fill(0);
@@ -78,7 +81,8 @@ export class Collie {
     const run = smooth(4.5, 7.5, sp);
     this.look = lerp(this.look, yaw * (1 - run * 0.75) * (1 - busy), damp(3, dt));
     this.lookY = lerp(this.lookY, up * (1 - busy), damp(3, dt));
-    const bark = s.barkT < 0.34 ? Math.sin((s.barkT / 0.34) * Math.PI) : 0, wag = clamp(s.wag + (s.petted > 0 ? 1 : 0)), beat = Math.sin(this.t * (7 + wag * 6)) * wag * 0.42;
+    this.beat += dt * 5.6; // an easy, contented wag, not quite once a second
+    const bark = s.barkT < 0.34 ? Math.sin((s.barkT / 0.34) * Math.PI) : 0, wag = clamp(s.wag + (s.petted > 0 ? 1 : 0)), beat = Math.sin(this.beat) * wag * 0.4;
     const twist = [
       [this.neck, -this.look * 0.42, bark * 0.16 + this.lookY * 0.16],
       [this.head, -this.look * 0.5, bark * 0.3 + this.lookY * 0.28],

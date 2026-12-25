@@ -18,13 +18,15 @@ export class Shades {
     const dyn = (k) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; };
     this.place = dyn('iPlace'); this.shape = dyn('iShape'); this.ground = dyn('iGround');
     this.dark = { value: 0.5 };
-    const m = new THREE.ShaderMaterial({
-      uniforms: shared({ uDark: this.dark }), defines: { USE_FOG: 1 }, transparent: true, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
-      // multiplies what is already there, so grass, path and snow keep their colour
-      blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    // Shadows that overlap must not add up. So they are first gathered in the alpha channel of the picture, where
+    // the darkest one wins, and then laid over the ground once: wipe, gather, lay.
+    const pass = (n, blend) => new THREE.ShaderMaterial({
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared({ uDark: this.dark }) }, lights: true,
+      defines: { USE_FOG: 1, PASS: n }, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, blending: THREE.CustomBlending, ...blend,
       vertexShader: /* glsl */ `
         ${FOG_VERTEX_PARS}
+        #include <shadowmap_pars_vertex>
         attribute vec4 iPlace; attribute vec4 iShape; attribute vec4 iGround;
         varying vec2 vP; varying vec2 vA; varying vec2 vB; varying float vK;
         // iPlace: x y z heading; iShape: half length, half width, height, strength; iGround: slope x, slope z, height above ground
@@ -36,31 +38,55 @@ export class Shades {
           float c = cos(iPlace.w), s = sin(iPlace.w);
           mat2 T = mat2(c/iShape.x, -s/iShape.y, s/iShape.x, c/iShape.y); // into a frame where the body is a round disc
           vP = T*p; vA = T*a; vB = T*b; vK = iShape.w;
+          #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+            vDirectionalShadowCoord[0] = directionalShadowMatrix[0]*vec4(vWPos + vec3(0.0, 0.08, 0.0), 1.0);
+          #endif
           gl_Position = projectionMatrix*viewMatrix*vec4(vWPos, 1.0);
         }`,
       fragmentShader: /* glsl */ `
+        #include <common>
+        #include <packing>
         ${FOG_FRAGMENT_PARS}
+        #include <lights_pars_begin>
+        #include <shadowmap_pars_fragment>
+        #include <shadowmask_pars_fragment>
         uniform float uDark;
         varying vec2 vP; varying vec2 vA; varying vec2 vB; varying float vK;
         void main(){
+          #if PASS != 1
+            gl_FragColor = vec4(0.0, 0.03, 0.07, 1.0); // a breath of sky in the shade
+          #else
           vec2 ab = vB - vA;
           float t = clamp(dot(vP - vA, ab)/max(dot(ab, ab), 1e-4), 0.0, 1.0), d = length(vP - vA - ab*t);
           float k = (1.0 - smoothstep(0.2, 1.3, d))*mix(1.0, 0.62, t)*vK*uDark;
           if (k < 0.004) discard;
-          k *= mix(0.6, 1.0, clamp(1.0 - (1.0 - cloudShade(vWPos.xz))/max(uCloud.y, 0.01), 0.0, 1.0)); // paler where a cloud already shades
+          k *= mix(0.5, 1.0, clamp(1.0 - (1.0 - cloudShade(vWPos.xz))/max(uCloud.y, 0.01), 0.0, 1.0)); // paler where a cloud already shades
+          k *= getShadowMask(); // and none at all in the shadow of a tree or a wall
           k *= applyFog(vec3(1.0), vWPos).g - applyFog(vec3(0.0), vWPos).g;
-          gl_FragColor = vec4(1.0 - k*vec3(1.0, 0.88, 0.76), 1.0);
+          gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - k);
+          #endif
         }`,
     });
-    this.mesh = new THREE.Mesh(g, m);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = -1; // before water, mist and flakes
+    const keep = { blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor }, reset = { blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor };
+    this.geometry = g;
+    this.group = new THREE.Group();
+    [
+      pass(0, { ...keep, ...reset }),
+      pass(1, { ...keep, blendEquation: THREE.AddEquation, blendEquationAlpha: THREE.MinEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor }),
+      pass(2, { blendSrc: THREE.OneMinusDstAlphaFactor, blendDst: THREE.DstAlphaFactor, ...reset }),
+    ].forEach((m, i) => {
+      const mesh = new THREE.Mesh(g, m);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = i - 3; // before water, mist and flakes
+      this.group.add(mesh);
+    });
   }
 
   /** sky: the light as it is now, for how dark a shadow is at all. */
   update(cam, dt, sky) {
     const { land } = this;
-    this.dark.value = 1.12 * (sky.sunI / (sky.sunI + sky.hemiI));
+    this.dark.value = 0.68 * (sky.sunI / (sky.sunI + sky.hemiI));
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     let i = 0;
     for (const e of this.list) {
@@ -78,9 +104,9 @@ export class Shades {
       this.ground.setXYZW(i, e.gx, e.gz, up * 0.4, 0); // in a leap it stays closer than it really would
       i++;
     }
-    this.mesh.geometry.instanceCount = i;
-    this.mesh.visible = i > 0;
+    this.geometry.instanceCount = i;
+    this.group.visible = i > 0;
     this.place.needsUpdate = this.shape.needsUpdate = this.ground.needsUpdate = true;
   }
-  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+  dispose() { this.geometry.dispose(); for (const m of this.group.children) m.material.dispose(); }
 }
