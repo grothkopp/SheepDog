@@ -158,21 +158,20 @@ export class Crowd {
         if (textureGrad(uSheet, cell + 0.5, gx, gy).r < 0.2) discard;
         float coat = floor(vTint.a + 0.5);
         diffuseColor.rgb = textureGrad(uSheet, cell + 0.5*vec2(mod(coat, 2.0), floor(coat*0.5)), gx, gy).rgb*vTint.rgb;
+        diffuseColor.rgb *= 0.8 + 0.2*smoothstep(0.0, 0.42, vO.y); // less light under the belly and at the feet
         ${color}`,
       fOut: `outgoingLight += uSunCol*${rim.toFixed(3)}*pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.4);`,
     });
     m.defines = { WRAP: wrap };
     m.side = THREE.DoubleSide;
-    const depth = patch(new THREE.MeshDepthMaterial(), 'crowd-depth', { uniforms, vPars: VERT, vBegin: 'rig(); transformed = rp;' });
     this.lods = lods.map((l) => {
       const g = new THREE.InstancedBufferGeometry(), src = pack.shapes[l];
       g.index = src.index;
       for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
       const dyn = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
       const mesh = new THREE.Mesh(g, m), it = { g, mesh, n: 0, pos: dyn('iPos'), misc: dyn('iMisc'), tint: dyn('iTint') };
-      mesh.customDepthMaterial = depth;
       mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.receiveShadow = true; // their own shadow is in shade.js
       this.group.add(mesh);
       return it;
     });
@@ -188,7 +187,7 @@ export class Crowd {
     for (const l of this.lods) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; if (l.n) l.pos.needsUpdate = l.misc.needsUpdate = l.tint.needsUpdate = true; }
     if (this.rows) this.tex.needsUpdate = true;
   }
-  dispose() { this.tex.dispose(); for (const l of this.lods) { l.g.dispose(); l.mesh.material.dispose(); l.mesh.customDepthMaterial.dispose(); } }
+  dispose() { this.tex.dispose(); for (const l of this.lods) { l.g.dispose(); l.mesh.material.dispose(); } }
 }
 
 async function load(id) {

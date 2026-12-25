@@ -8,6 +8,7 @@ import { autopilot, helper } from './sim/autopilot.js';
 import { Pip } from './creatures/pip.js';
 import { Collie } from './creatures/collie.js';
 import { Fold, Woolly } from './creatures/fold.js';
+import { Shades } from './creatures/shade.js';
 import { loadAnimals } from './creatures/rigged.js';
 import { Life } from './creatures/life.js';
 import { Audio } from './audio/audio.js';
@@ -87,7 +88,7 @@ export class Game {
   // ---- levels ------------------------------------------------------------------------------
 
   load(id) {
-    if (this.world) { for (const a of [this.pip, this.bailey, this.herd]) a?.crowd?.dispose(); this.world.dispose(); this.world = null; }
+    if (this.world) { for (const a of [this.pip, this.bailey, this.herd]) a?.crowd?.dispose(); this.shades.dispose(); this.world.dispose(); this.world = null; }
     const level = byId(id), w = (this.world = new World(level, this.quality));
     this.land = w.land;
     this.dog = new Dog(this.land, ...level.dog);
@@ -101,7 +102,9 @@ export class Game {
     if (this.bailey) w.scene.add(this.bailey.group);
     this.help = {};
     this.herd = packs ? new Fold(this.flock.sheep, packs.sheep, this.quality) : new Woolly(this.flock.sheep, this.quality);
-    w.scene.add(this.herd.group, this.ring);
+    for (const v of [this.pip, this.bailey, this.herd]) v?.group.traverse((o) => { o.castShadow = false; }); // they have soft shadows of their own
+    this.shades = new Shades(this.land, this.mate ? [this.dog, this.mate] : [this.dog], this.flock.sheep);
+    w.scene.add(this.herd.group, this.shades.mesh, this.ring);
     w.ground.setDensity(this.ease.now[1]);
     this.life = new Life(w);
     w.scene.add(this.life.group);
@@ -368,6 +371,7 @@ export class Game {
     this.pip.update(dt, land);
     this.bailey?.update(dt, land);
     this.herd.update(rig.cam, dt);
+    this.shades.update(rig.cam, dt, world.sky.now);
     this.life.update(dt, dog, flock, this.finished);
     this.#drawRing(dt);
 
