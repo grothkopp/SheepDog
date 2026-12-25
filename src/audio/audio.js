@@ -324,7 +324,7 @@ export class Audio {
   setLevel(level, land) {
     this.level = level;
     this.land = land;
-    const tn = TUNES[level.id];
+    const tn = TUNES[level.place];
     this.tune = { ...tn, ...parse(tn), chords: tn.chords.split(' ') };
     this.play = null;
     this.restUntil = this.ready ? this.ctx.currentTime + 5 : 0;
@@ -435,8 +435,8 @@ export class Audio {
     const X = focus.x + (rnd() * 90 - 45), Z = focus.z - rnd() * 60, cfg = this.level.life || {}, dry = (mood.rain || 0) < 0.4;
     if (cfg.larks && dry && mood.night < 0.4 && every('lark', 5, 18)) this.bird('lark', X, Z);
     if (dry && every('robin', 6, 20) && L.trees.length > 20) this.bird('robin', X, Z);
-    if (this.level.id === 'meadow' && every('cuckoo', 22, 55)) this.bird('cuckoo', X - 30, Z - 30);
-    if ((this.level.coast || this.level.id === 'bridge') && every('curlew', 24, 60)) this.bird('curlew', X, Z - 20);
+    if (this.level.place === 'meadow' && every('cuckoo', 22, 55)) this.bird('cuckoo', X - 30, Z - 30);
+    if ((this.level.coast || this.level.place === 'bridge') && every('curlew', 24, 60)) this.bird('curlew', X, Z - 20);
     if (life.gulls && every('gull', 7, 22)) { const g = rnd.pick(life.gulls); this.bird('gull', g.x, g.z); }
     if (life.crows && every('crow', 14, 40)) { const g = life.crows.agents[0]; this.bird('crow', g.x, g.z); }
     if (life.murmur && life.murmur.uniforms.uOn.value > 0.5 && every('starling', 2, 6)) this.bird('starling', -14, -100);

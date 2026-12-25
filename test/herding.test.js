@@ -10,7 +10,7 @@ import { autopilot } from '../src/sim/autopilot.js';
 const DT = 1 / 30;
 
 for (const level of LEVELS) {
-  if (process.env.LEVEL && process.env.LEVEL !== level.id) continue;
+  if (process.env.LEVEL && ![level.id, level.place, level.time].includes(process.env.LEVEL)) continue;
   test(`${level.id} can be finished`, () => {
     const land = new Land(level), flock = new Flock(land, Number(process.env.SEED || 5)), dog = new Dog(land, ...level.dog), mem = {}, o = {};
     assert.equal(flock.sheep.length, level.sheep.reduce((a, g) => a + g.n, 0));

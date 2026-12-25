@@ -84,15 +84,13 @@ svg { display: block; width: 100%; height: 100%; }
 .finger::after { inset: .17em; background: linear-gradient(178deg, #fdfcf6, #ecebe1); }
 .finger { --shape: polygon(0 0, 91% 0, 100% 50%, 91% 100%, 0 100%); }
 .finger.f1, .finger.f3, .finger.f5 { --shape: polygon(9% 0, 100% 0, 100% 100%, 9% 100%, 0 50%); }
-.finger .plate { position: absolute; z-index: 1; left: 1.4em; right: 7.4em; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+.finger .plate { position: absolute; z-index: 1; left: 1.4em; right: 8em; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
 .finger .plate em { font-size: 1.42em; line-height: 1.15; font-weight: 600; white-space: nowrap; }
 .finger .plate b { font-size: 1.62em; line-height: 1.12; font-weight: 600; white-space: nowrap; }
 .finger .plate small { margin-left: .7em; font-size: .78em; font-weight: 500; opacity: .62; }
-.finger .km { position: absolute; z-index: 1; right: 2.1em; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: .15em; font-style: normal; font-size: 1.75em; font-weight: 600; }
-.finger .km svg { width: 1.35em; height: 1.35em; opacity: .85; }
+.finger .km { position: absolute; z-index: 1; right: 2.3em; top: 50%; width: 5.6em; height: 3.05em; margin-top: -1.55em; }
 .finger.f1 .plate, .finger.f3 .plate, .finger.f5 .plate { left: 3.6em; right: 5.2em; }
-.finger.f1 .km, .finger.f3 .km, .finger.f5 .km { right: .8em; }
-.finger.been .km { color: #2f7a4b; }
+.finger.f1 .km, .finger.f3 .km, .finger.f5 .km { right: 1em; }
 .f0 { top: 2%; transform: rotate(-1.4deg); left: 1.6em !important; } .f1 { top: 16.3%; transform: rotate(.9deg); left: -1.8em !important; } .f2 { top: 30.6%; transform: rotate(.5deg); left: 1.1em !important; }
 .f3 { top: 44.9%; transform: rotate(-1.1deg); left: -1.2em !important; } .f4 { top: 59.2%; transform: rotate(-.4deg); left: 1.8em !important; }
 .f5 { top: 73.5%; transform: rotate(.8deg); left: -1.5em !important; }
@@ -100,6 +98,36 @@ svg { display: block; width: 100%; height: 100%; }
 .foot { position: absolute; left: calc(5vw + var(--sl)); bottom: calc(5vh + var(--sb)); display: flex; gap: 2.2em; }
 #ui .plain { font-size: 1.4em; padding: .7em .1em; text-shadow: 0 1px 5px rgba(12, 30, 28, .6); border-bottom: 1.5px solid rgba(246, 245, 236, .45); pointer-events: none; }
 .is-title .foot .plain, .is-album .plain { pointer-events: auto !important; }
+
+#ui .go { position: absolute; left: calc(5vw + var(--sl)); top: calc(8.5vh + min(18.5em, 20vw)); text-align: left; line-height: 1.15; }
+.is-title #ui .go, .is-title .go { pointer-events: auto !important; }
+.go small { display: block; font-size: .8em; font-weight: 500; opacity: .75; }
+
+/* ---- a day at one place ---- */
+.day { display: flex; align-items: center; justify-content: center; gap: 3.2em; padding: 1.4em calc(2.4em + var(--sr)) 1.4em calc(2.4em + var(--sl)); }
+.is-day .day { opacity: 1; visibility: visible; pointer-events: auto; }
+.chart { flex: none; width: 34em; height: 33.1em; background: #fbfaf4; padding: .7em; transform: rotate(-1.1deg); box-shadow: 0 5px 22px rgba(8, 24, 22, .4); }
+.hours { width: 40em; }
+.hours h2 { font-size: 2.7em; font-weight: 600; line-height: 1.05; margin-bottom: .35em; }
+.hours h2 small { display: block; font-size: .56em; font-weight: 500; opacity: .85; margin-top: .15em; }
+#ui .hour { display: flex; align-items: center; gap: 1.2em; width: 100%; min-height: 6.6em; padding: .7em 1.1em; margin-top: .75em; text-align: left; background: #fbfaf4; color: var(--ink); border-left: .65em solid var(--hue); }
+.hour .sun { flex: none; width: 5em; height: 2.7em; }
+.hour span { flex: 1; font-size: 1.3em; line-height: 1.25; }
+.hour b { display: block; font-size: 1.25em; }
+.hour .n { flex: none; display: flex; align-items: center; gap: .15em; font-style: normal; font-size: 1.65em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hour .n svg { width: 1.35em; height: 1.35em; opacity: .8; }
+#ui .hour:active { transform: translateX(.3em); }
+.day .back { position: absolute; right: calc(2.2em + var(--sr)); top: .9em; }
+.is-day .day .plain { pointer-events: auto !important; }
+@media (max-width: 740px) { /* small phones: the map gives room to the words */
+  .day { gap: 1.8em; padding: 1em calc(1.4em + var(--sr)) 1em calc(1.4em + var(--sl)); }
+  .chart { width: 27em; height: 26.3em; }
+  .hours { flex: 1; width: auto; min-width: 0; }
+  .hours h2 { font-size: 2.2em; padding-right: 3em; }
+  #ui .hour { gap: .8em; min-height: 5.6em; padding: .5em .8em; margin-top: .6em; }
+  .hour .sun { width: 4em; }
+  .day .back { right: calc(1.2em + var(--sr)); top: .4em; }
+}
 
 /* ---- pause, album, arrival home ---- */
 .sheet { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s; background: rgba(24, 46, 42, .52); -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); }

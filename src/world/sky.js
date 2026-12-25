@@ -100,6 +100,7 @@ export class Sky {
       if (COLORS.includes(k)) (n[k] ||= new THREE.Color()).lerpColors(A[k], B[k], t);
       else n[k] = lerp(A[k], B[k], t);
     }
+    if (this.path) { n.az = lerp(this.path[0][0], this.path[1][0], t); n.el = lerp(this.path[0][1], this.path[1][1], t); } // the place knows best where its sun stands
     const az = (n.az * Math.PI) / 180, el = (n.el * Math.PI) / 180;
     // azimuth: 0 north (-z), 90 east (+x)
     G.uSunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));

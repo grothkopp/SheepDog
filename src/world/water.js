@@ -232,7 +232,7 @@ export class Water {
         // a jet at first, drawn out along its flight, then a veil
         float c = cos((aRnd.x - 0.5)*0.9), s = sin((aRnd.x - 0.5)*0.9), draw = smoothstep(0.55, 0.0, k);
         mv.xy += mat2(c, s, -s, c)*position.xy*vec2(1.0 - 0.3*draw, 1.0 + 0.7*draw)*size;
-        vPuff = vec3(position.xy*0.5 + 0.5, on*smoothstep(1.0, 0.2, k)*(0.55 + 0.35*power)); vSeed = aRnd.xy;
+        vPuff = vec3(position.xy*0.5 + 0.5, on*smoothstep(1.0, 0.2, k)*(0.55 + 0.35*power)*smoothstep(8.0, 26.0, -mv.z)); vSeed = aRnd.xy;
         vWPos = q; gl_Position = projectionMatrix*mv;
       }`, /* glsl */ `
       uniform sampler2D tPuff; varying vec3 vPuff; varying vec2 vSeed;

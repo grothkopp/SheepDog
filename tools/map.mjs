@@ -1,7 +1,7 @@
-// Draws a top-down debug map of a level: node tools/map.mjs <level> <out.ppm>
+// Draws a top-down debug map of a level: node tools/map.mjs <level> <out.ppm>; shows the flocks and ways of the whole day
 import { writeFileSync } from 'node:fs';
 import { Land } from '../src/world/land.js';
-import { byId } from '../src/levels/index.js';
+import { LEVELS, byId } from '../src/levels/index.js';
 
 const [id, out] = process.argv.slice(2);
 const L = new Land(byId(id)), N = 600, buf = Buffer.alloc(N * N * 3), o = {};
@@ -25,6 +25,10 @@ const dot = (x, z, r, col) => {
     if (i >= 0 && j >= 0 && i < N && j < N) col.forEach((v, k) => { buf[(j * N + i) * 3 + k] = v; });
   }
 };
-for (const s of byId(id).sheep) dot(s.x, s.z, 4, [255, 255, 255]);
-dot(...byId(id).dog, 3, [255, 40, 40]);
+LEVELS.filter((l) => l.place === byId(id).place).forEach((l, i) => {
+  const col = [[255, 170, 200], [255, 255, 255], [255, 150, 40]][i];
+  for (const s of l.sheep) dot(s.x, s.z, 4, col);
+  dot(...l.dog, 3, [255, 40, 40]);
+  l.way.slice(1).forEach(([x, z], k) => { const [u, v] = l.way[k]; for (let t = 0; t < 1; t += 0.02) dot(u + (x - u) * t, v + (z - v) * t, 0, col); });
+});
 writeFileSync(out, Buffer.concat([Buffer.from(`P6 ${N} ${N} 255\n`), buf]));

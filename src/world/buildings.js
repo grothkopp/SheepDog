@@ -117,6 +117,7 @@ export class Buildings {
     for (const b of land.bridges) this.#bridge(b, rng);
     if (lv.lighthouse) this.#lighthouse(...lv.lighthouse);
     for (const b of lv.boats || []) this.#currach(b);
+    for (const n of land.nooks) if (n.smoke) { const [x, z] = n.at(n.smoke[0], n.smoke[1]); this.smokes.push([x, land.height(n.x, n.z) + n.smoke[2], z]); }
     if (this.smokes.length) this.#smoke();
   }
 
@@ -147,9 +148,12 @@ export class Buildings {
     }
     if (b.count) this.group.add(mesh(b));
 
-    const g = land.goal;
-    if (!g.gateA) return;
-    // the gate itself swings shut once everybody is in
+    for (const g of Object.values(land.goals)) if (g.gateA) this.#gate(g, wood);
+  }
+
+  /** The gate of the day swings shut once everybody is in; those of the other pens are shut already. */
+  #gate(g, wood) {
+    const land = this.land;
     const [A, B] = [g.gateA, g.gateB], L = Math.hypot(B[0] - A[0], B[1] - A[1]) - 0.25, gb = new Builder({ aGlow: 1 });
     const c = rgb('#8a6a45');
     for (const y of [0.3, 0.55, 0.8, 1.08]) gb.box(0.1, y - 0.045, -0.03, L, y + 0.045, 0.03, c);
@@ -159,13 +163,11 @@ export class Buildings {
     gb.face([0.15, 0.3, 0.05], [0.15 + diag, 0.3, 0.05], [L / 2, 1.08, 0.05], [L / 2 - diag, 1.08, 0.05], c);
     const gate = mesh(gb);
     gate.position.set(A[0], land.height(...A), A[1]);
-    this.gateShut = Math.atan2(-(B[1] - A[1]), B[0] - A[0]);
+    const shut = Math.atan2(-(B[1] - A[1]), B[0] - A[0]);
     // open means folded outwards along the fence
     const side = Math.sign((B[0] - A[0]) * g.out[1] - (B[1] - A[1]) * g.out[0]) || 1;
-    this.gateOpen = this.gateShut - side * 1.95;
-    gate.rotation.y = this.gateOpen;
-    this.gate = gate;
-    this.gateTarget = this.gateOpen;
+    gate.rotation.y = shut;
+    if (g === land.goal) { gate.rotation.y -= side * 1.95; this.gate = gate; this.gateTarget = gate.rotation.y; this.gateShut = shut; }
     this.group.add(gate);
     const pb = new Builder({ aGlow: 1 });
     for (const [x, z] of [A, B]) { const y = land.height(x, z); pb.tube([[x, y - 0.3, z, 0.14], [x, y + 1.5, z, 0.13], [x, y + 1.56, z, 0.01]], 7, wood[0]); }

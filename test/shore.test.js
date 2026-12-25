@@ -5,7 +5,7 @@ import { Land, SIZE, HALF } from '../src/world/land.js';
 import { byId } from '../src/levels/index.js';
 import { shoreMap, sprayPoints, swellAt } from '../src/world/shore.js';
 
-const map = (id) => { const land = new Land(byId(id)), M = shoreMap(land.H); return { land, M, at: (x, z) => M.subarray((Math.floor(z + HALF) * SIZE + Math.floor(x + HALF)) * 4).subarray(0, 4) }; };
+const map = (id) => { const land = new Land(byId(`${id}-noon`)), M = shoreMap(land.H); return { land, M, at: (x, z) => M.subarray((Math.floor(z + HALF) * SIZE + Math.floor(x + HALF)) * 4).subarray(0, 4) }; };
 
 test('water has positive, land negative distance to the shore', () => {
   const { land, M } = map('strand');
