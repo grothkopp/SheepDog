@@ -1,6 +1,8 @@
-# SheepDog
+# A Sheepdog’s Tale
 
-Ein ruhiges Hütespiel fürs Handy im Querformat. Du führst Pip, einen Border Collie, durch sechs Landschaften in einem kleinen Irland und bringst die Schafe heim.
+**A Year on Ireland’s Wild Coast**
+
+Ein ruhiges Hütespiel fürs Handy im Querformat. Du führst Pip, einen Border Collie, durch sechs Landschaften in einem kleinen Irland und bringst die Schafe heim. Die Reise folgt dem Jahr: Frühling, Sommer, Erntezeit, Herbst, Winter.
 
 Spielen: https://grothkopp.github.io/SheepDog/
 
@@ -42,7 +44,7 @@ Jeder Push auf `main` testet, baut und veröffentlicht auf GitHub Pages.
 
 Landschaft, Geräusche und die übrigen Tiere entstehen beim Laden aus Code. Hund und Schafe sind gekaufte Modelle mit Animationen in `public/animals`. Ohne diesen Ordner zeichnet das Spiel auch sie selbst.
 
-`?l=cliffs` startet direkt eine Landschaft (`meadow`, `cliffs`, `bridge`, `strand`, `ceann`, `home`).
+`?l=cliffs` startet direkt eine Landschaft (`meadow`, `cliffs`, `strand`, `ceann`, `bridge`, `home`).
 
 ## Lizenz
 

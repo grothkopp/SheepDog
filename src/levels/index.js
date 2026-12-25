@@ -1,4 +1,4 @@
-// The six places. Coordinates are metres, the camera looks towards -z (north).
+// The six places. The order they are played in is at the end. Coordinates are metres, the camera looks towards -z (north).
 import { smooth, lerp, clamp, polyDist, spline } from '../core.js';
 import { fbm, ridged, noise2 } from '../world/land.js';
 
@@ -430,6 +430,7 @@ const home = {
   life: { gulls: 5, crows: 0, starlings: 420, boat: [-190, -60], butterflies: 0, farmer: [-12, -70], fox: [58, 96], donkey: [-34, 44] },
 };
 
-export const LEVELS = [meadow, cliffs, bridge, strand, ceann, home];
+/** One year in order: spring, two summers by the sea, harvest, autumn, winter. test/year.test.js keeps it that way. */
+export const LEVELS = [meadow, cliffs, strand, ceann, bridge, home];
 export const byId = (id) => LEVELS.find((l) => l.id === id);
 export { clamp };
