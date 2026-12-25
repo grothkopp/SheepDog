@@ -18,7 +18,7 @@ Spielen: https://grothkopp.github.io/SheepDog/
 
 Jede Landschaft zeigt zuerst das Ziel und fliegt dann zu Pip. Eine Berührung kürzt den Flug ab.
 
-Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick umstellen. Dort gibt es auch drei Grafikstufen und Englisch. Wird es auf einem Gerät langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück.
+Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick umstellen. Dort gibt es auch Regler für Musik und Effekte, drei Grafikstufen und Englisch. Wird es auf einem Gerät langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück.
 
 ## Entwickeln
 
@@ -38,7 +38,7 @@ Jeder Push auf `main` testet, baut und veröffentlicht auf GitHub Pages.
 | `src/sim` | Herde, Hund und Autopilot, ohne Grafik, läuft auch in Node |
 | `src/world` | Gelände, Gras, Wasser, Himmel, Pflanzen, Mauern, Häuser |
 | `src/creatures` | Pip, Schafe und alle anderen Tiere (`rigged.js`, `collie.js`, `fold.js` für die gekauften Modelle) |
-| `src/audio` | Geräusche und Musik, komplett im Browser erzeugt |
+| `src/audio` | Geräusche, im Browser erzeugt. `music.js` legt fest, welcher Song wo spielt |
 | `src/ui` | Oberfläche und Texte (Deutsch, Englisch) |
 | `tools` | `animals.mjs` packt die gekauften Modelle, dazu Karten, Modellansicht und Bildschirmfotos mit Playwright |
 
@@ -48,4 +48,4 @@ Landschaft, Geräusche und die übrigen Tiere entstehen beim Laden aus Code. Hun
 
 ## Lizenz
 
-Die Tiermodelle und Animationen in `public/animals` sind gekauft und **nicht Open Source**. Sie dürfen nicht herausgelöst oder weitergegeben werden. Einzelheiten stehen in [LICENSE.md](LICENSE.md).
+Die Tiermodelle und Animationen in `public/animals` sind gekauft, die Songs in `public/music` mit Suno für dieses Spiel erzeugt. Beides ist **nicht Open Source** und darf nicht herausgelöst oder weitergegeben werden. Einzelheiten stehen in [LICENSE.md](LICENSE.md).

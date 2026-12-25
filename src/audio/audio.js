@@ -1,9 +1,13 @@
-// The whole soundscape is synthesised: wind that follows the visible gusts, swell, brook,
-// rain, birdsong, bleating, Pip, and a harp and low whistle that join in as the flock gathers.
+// The soundscape is synthesised: wind that follows the visible gusts, swell, brook, rain,
+// birdsong, bleating, Pip. The songs are recordings, see music.js. Should they be missing, a
+// harp and a low whistle play airs of their own that fill out as the flock gathers.
 import { clamp, lerp, smooth, damp, makeRng } from '../core.js';
 import { TUNES, parse, chord } from './tunes.js';
+import { Music } from './music.js';
 
 const mtof = (n) => 440 * 2 ** ((n - 69) / 12);
+/** Songs are mastered loud; this puts them behind wind, sea and sheep. */
+const SONG_GAIN = 0.34;
 const rnd = makeRng((Date.now() & 0xffff) + 1);
 
 export class Audio {
@@ -28,7 +32,8 @@ export class Audio {
     comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.3;
     this.master.connect(comp).connect(c.destination);
     const bus = (v) => { const g = c.createGain(); g.gain.value = v; g.connect(this.master); return g; };
-    this.amb = bus(1); this.sfx = bus(1); this.mus = bus(0.8);
+    this.amb = bus(1); this.sfx = bus(1); this.mus = bus(0.8); this.songs = bus(0);
+    if (!ctx) { this.music = new Music(c, this.songs); if (this.place) this.music.scene(this.place); }
 
     // open-air reverb: a long, dark tail
     const len = Math.floor(c.sampleRate * 2.6), ir = c.createBuffer(2, len, c.sampleRate);
@@ -42,6 +47,8 @@ export class Audio {
     const vg = c.createGain();
     vg.gain.value = 1.4;
     this.verb.connect(vg).connect(this.master);
+    this.air = c.createGain(); // the echo of effects follows their slider too
+    this.air.connect(this.verb);
 
     this.noise = this.#noiseBuffer(6);
     this.#beds();
@@ -56,10 +63,16 @@ export class Audio {
     const t = this.ctx.currentTime;
     this.amb.gain.setTargetAtTime(this.volume.sound, t, 0.2);
     this.sfx.gain.setTargetAtTime(this.volume.sound, t, 0.2);
+    this.air.gain.setTargetAtTime(this.volume.sound, t, 0.2);
     this.mus.gain.setTargetAtTime(this.volume.music * 0.8, t, 0.2);
+    this.songs.gain.setTargetAtTime(this.volume.music * SONG_GAIN, t, 0.08);
+    this.music?.set({ on: this.volume.music > 0.001 });
   }
-  suspend() { this.ctx?.suspend?.(); }
-  resume() { this.ctx?.resume?.(); }
+  suspend() { this.music?.set({ awake: false }); this.ctx?.suspend?.(); }
+  resume() { this.ctx?.resume?.(); this.music?.set({ awake: true }); }
+  /** Which song belongs here: the id of a level, or 'title'. */
+  setPlace(place) { this.place = place; this.music?.scene(place); }
+  get recorded() { return Boolean(this.music && !this.music.failed); }
 
   #noiseBuffer(sec) {
     const c = this.ctx, n = Math.floor(sec * c.sampleRate), b = c.createBuffer(2, n, c.sampleRate);
@@ -108,7 +121,7 @@ export class Audio {
     if (air) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lerp(1200, 14000, k * k); g.connect(f); out = f; }
     out.connect(p);
     p.connect(this.sfx);
-    p.connect(w).connect(this.verb);
+    p.connect(w).connect(this.air);
     return g;
   }
 
@@ -352,20 +365,24 @@ export class Audio {
   /** A few notes of welcome when a stray finds the flock, or a sheep comes home. */
   chime(step = 0) {
     if (!this.ready || !this.tune) return;
-    const ch = chord(this.tune.chords[Math.max(0, (this.play?.bar || 1) - 1)] || 'D'), t = this.ctx.currentTime + 0.02;
-    const n = ch.root + 24 + [0, 7, 12, 16, 19, 24][step % 6];
+    const t = this.ctx.currentTime + 0.02, root = this.recorded ? this.music.key : chord(this.tune.chords[Math.max(0, (this.play?.bar || 1) - 1)] || 'D').root;
+    const n = root + 24 + [0, 7, 12, 16, 19, 24][step % 6];
     this.harp(n, t, 0.16, 0.2);
   }
   finale() {
     if (!this.ready) return;
     this.play = null;
-    const t = this.ctx.currentTime + 0.9, root = chord(this.tune.chords.at(-1)).root;
+    const t = this.ctx.currentTime + 0.9, root = this.recorded ? this.music.key - 12 : chord(this.tune.chords.at(-1)).root;
+    if (this.recorded) this.music.duck(6);
     this.restUntil = t + 12;
     [0, 7, 12, 16, 19, 24, 28, 31, 36].forEach((k, i) => this.harp(root + k, t + i * 0.13, 0.3 - i * 0.015, (i - 4) * 0.08));
     this.pad([root + 12, root + 19, root + 28], t, 4.5, 0.03);
   }
 
   // ---- every frame ----------------------------------------------------------------------
+
+  /** Songs go on in the pause menu, where the game itself stands still. */
+  tickMusic() { if (this.ready && this.ctx.state !== 'suspended') this.music?.update(); }
 
   update(dt, s) {
     if (!this.ready || this.ctx.state === 'suspended') return;
@@ -429,6 +446,6 @@ export class Audio {
     }
     const main = flock.main, total = flock.sheep.length - flock.home;
     const gathered = total ? clamp((main.n / flock.sheep.length + flock.home / flock.sheep.length - 0.25) / 0.65) * smooth(26, 11, main.r / Math.sqrt(Math.max(1, main.n / 14))) : 1;
-    this.#music(now, playing ? Math.max(0.1, gathered) : 0.5);
+    if (!this.recorded) this.#music(now, playing ? Math.max(0.1, gathered) : 0.5);
   }
 }

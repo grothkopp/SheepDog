@@ -22,6 +22,8 @@ import { LEVELS, byId } from './levels/index.js';
 import { clamp, damp, lerp, smooth, noise2 } from './core.js';
 
 const PIXELS = [1.25, 2, 3]; // drawn pixels per point, at most, before ease.js takes some away; the display gets all it has
+/** Position of a volume slider to loudness: 0.7 is how it was mixed. */
+const loudness = (v) => (v / 0.7) ** 2;
 const MOVE = { direct: 'nudge', finger: 'move', stick: 'stick' };
 
 export class Game {
@@ -49,7 +51,7 @@ export class Game {
     this.ui = new UI({
       play: (id) => this.play(id), pause: () => this.pause(), resume: () => this.resume(), restart: () => this.play(this.world.level.id, false), map: () => this.toTitle(),
       stay: () => { this.ui.show('play'); this.state = 'play'; this.staying = true; }, bark: () => this.bark(), settings: () => this.settings(), quality: () => this.quality, picture: () => ({ ...this.screen.size, fps: Math.round(1 / this.ease.dt) }),
-      halt: (v) => { this.halted = v; }, lookAtStray: () => this.lookAtStray(),
+      halt: (v) => { this.halted = v; }, listen: () => this.flock && this.audio.baa({ ...this.flock.sheep[0], x: this.audio.near.x + 4, z: this.audio.near.z - 4 }, 0.9), lookAtStray: () => this.lookAtStray(),
     });
     this.input = new Input(canvas, {
       any: () => { this.ui.wake(); this.rig.hurry(); if (this.state === 'play') this.ui.dismissCard(); this.unlock(); }, release: () => this.dog?.release(), still: () => this.dog?.halt(), tap: (x, y) => this.tap(x, y), bark: () => this.bark(),
@@ -59,7 +61,7 @@ export class Game {
     });
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(); if (this.state === 'play' && !this.debug) this.pause(); } else this.audio.resume(); });
-    addEventListener('pointerdown', () => this.unlock(), { capture: true });
+    for (const e of ['pointerdown', 'pointerup']) addEventListener(e, () => this.unlock(), { capture: true }); // a finger counts as a tap only when it is lifted
     this.ring = this.#ring();
     this.settings();
     this.resize();
@@ -68,7 +70,7 @@ export class Game {
   unlock() { this.audio.start(); this.audio.resume(); }
 
   settings() {
-    this.audio.setVolume({ sound: store.sound ? 1 : 0, music: store.music ? 1 : 0 });
+    this.audio.setVolume({ sound: loudness(store.sound), music: loudness(store.music) });
     if (store.quality != null && store.quality !== this.quality) {
       this.quality = store.quality;
       this.ease = new Ease(store.ease = 0);
@@ -149,7 +151,7 @@ export class Game {
 
   async toTitle() {
     const id = LEVELS.find((l) => !store.done[l.id])?.id || LEVELS[Math.floor(Math.random() * LEVELS.length)].id;
-    await this.#swap(id, () => { this.state = 'title'; this.halted = false; this.ui.show('title'); });
+    await this.#swap(id, () => { this.state = 'title'; this.halted = false; this.audio.setPlace('title'); this.ui.show('title'); });
   }
 
   play(id, tour = !this.debug || this.showTour) {
@@ -158,6 +160,7 @@ export class Game {
     return this.#swap(id, () => this.#begin(tour));
   }
   #begin(tour) {
+    this.audio.setPlace(this.world.level.id);
     this.state = 'play';
     this.halted = false;
     this.reloadOnResume = false;
@@ -313,6 +316,7 @@ export class Game {
     if (!this.world || this.busy) return;
     const dt = Math.min(dtReal, 0.05);
     if (!this.halted) this.step(dt);
+    this.audio.tickMusic();
     this.#render(dt);
     if (!this.debug && this.ease.frame(dtReal)) this.#eased();
   }

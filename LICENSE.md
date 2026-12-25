@@ -11,6 +11,14 @@ Betrifft alle Dateien in [`public/animals/`](public/animals/) und deren Kopien a
 - Wer das Projekt kopiert oder abwandelt, muss `public/animals/` löschen oder die Modelle selbst lizenzieren. Ohne den Ordner läuft das Spiel mit Tieren, die es aus eigenem Code erzeugt.
 - Die Originaldateien gehören nicht in dieses Repository. Sie werden mit `tools/animals.mjs` außerhalb davon verkleinert und zusammengepackt.
 
+## Musik: nicht Open Source
+
+Betrifft alle Dateien in [`public/music/`](public/music/) und deren Kopien auf der veröffentlichten Spielseite.
+
+- Die Songs hat der Inhaber des Repositorys mit [Suno](https://suno.com) für dieses Spiel erzeugt. Sie sind ein fester Teil des Spiels.
+- Mit diesem Repository wird **kein** Recht an diesen Dateien weitergegeben. Sie dürfen nicht herausgelöst, weitergegeben, verkauft oder in anderen Projekten verwendet werden.
+- Wer das Projekt kopiert oder abwandelt, muss `public/music/` löschen. Ohne den Ordner spielt das Spiel einfache Melodien aus eigenem Code.
+
 ## Code und alles Übrige
 
 Für den Code des Spiels wurde bisher keine Open-Source-Lizenz vergeben. Alle Rechte bleiben beim Inhaber des Repositorys.
@@ -24,4 +32,4 @@ Für den Code des Spiels wurde bisher keine Open-Source-Lizenz vergeben. Alle Re
 
 ## In short
 
-The animal models, animations and textures in `public/animals/` are commercially licensed third-party content. They are **not** open source and no rights to them are granted: do not extract, redistribute or reuse them. Delete that folder in copies of this project; the game then draws its own animals.
+The animal models, animations and textures in `public/animals/` are commercially licensed third-party content. They are **not** open source and no rights to them are granted: do not extract, redistribute or reuse them. The songs in `public/music/` were made with Suno for this game and are **not** open source either. Delete both folders in copies of this project; the game then draws its own animals and plays tunes of its own.
