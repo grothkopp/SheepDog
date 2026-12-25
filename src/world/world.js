@@ -8,12 +8,15 @@ import { Sky } from './sky.js';
 import { Plants } from './plants.js';
 import { Stones } from './stone.js';
 import { Buildings } from './buildings.js';
+import { Details } from './details.js';
 import { damp } from '../core.js';
+import { SEASONS } from '../levels/seasons.js';
 
 export class World {
   constructor(level, quality) {
     this.level = level;
     this.land = new Land(level);
+    G.uSnow.value = SEASONS[level.season || 'summer'].snow || 0;
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(0xffffff, 1, 1000); // only switches USE_FOG on, see globals.js
     this.sky = new Sky(quality);
@@ -24,7 +27,8 @@ export class World {
     this.plants = new Plants(L);
     this.stones = new Stones(L);
     this.buildings = new Buildings(L);
-    this.scene.add(this.sky.group, this.ground.group, this.water.group, this.plants.group, this.stones.group, this.buildings.group);
+    this.details = new Details(L);
+    this.scene.add(this.sky.group, this.ground.group, this.water.group, this.plants.group, this.stones.group, this.buildings.group, this.details.group);
     this.setMood(0);
     G.uWind.value.z = this.sky.wind;
   }
@@ -46,6 +50,7 @@ export class World {
     G.uWindT.value += dt * (0.55 + w.z);
     this.ground.update(dt);
     this.buildings.update(dt);
+    this.details.update(dt);
   }
 
   dispose() {
@@ -54,7 +59,7 @@ export class World {
       o.geometry?.dispose();
       o.skeleton?.dispose();
     });
-    for (const k of ['tDirt', 'tCover', 'tHeight', 'tWater', 'tTrail']) this.ground.uniforms[k].value.dispose();
+    for (const k of ['tDirt', 'tCover', 'tPaint', 'tBloom', 'tHeight', 'tWater', 'tTrail']) this.ground.uniforms[k].value.dispose();
     this.sky.sun.dispose();
   }
 }

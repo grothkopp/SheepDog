@@ -56,7 +56,7 @@ export class Flock {
       id: this.sheep.length, x, z, y: this.land.ground(x, z), vx: 0, vz: 0, heading: r() * TAU, speed: 0,
       stress: 0, push: 0, pace: r.range(0.9, 1.1), size: r.range(0.92, 1.08), bold: r.range(0.8, 1.2),
       graze: 1, timer: r.range(0, 6), wx: 0, wz: 0, phase: r() * TAU, home: false, group: 0, stray: false,
-      look: 0, lie: 0, lieWish: 0, hop: 0, hopV: 0, startle: 0, tone: r(), dark: r() < 0.3, mark: r.int(0, 2),
+      look: 0, lie: 0, lieWish: 0, hop: 0, hopV: 0, startle: 0, tone: r(), dark: r() < 0.3,
     });
   }
 

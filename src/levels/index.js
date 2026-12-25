@@ -22,7 +22,7 @@ const cliff = (d, land, x, z) => {
 const box = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 
 const meadow = {
-  id: 'meadow', seed: 11, yaw: 0, moods: ['mist', 'morning'], flock: 22, tutorial: true,
+  id: 'meadow', season: 'spring', seed: 11, yaw: 0, moods: ['mist', 'morning'], flock: 22, tutorial: true,
   ground(x, z) {
     const r = Math.hypot(x, z * 0.9);
     let h = 11 + (fbm(x * 0.013 + 4, z * 0.013, 3) - 0.5) * 8 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 1.3;
@@ -34,15 +34,29 @@ const meadow = {
   heather: (x, z) => smooth(105, 190, Math.hypot(x, z)) * 0.9 + smooth(14, 4, Math.hypot(x + 62, z - 18)) * 0.6,
   sand: () => 0,
   rivers: [{ width: 9, pts: [[95, -330], [70, -230], [92, -170], [62, -125], [78, -92], [50, -66], [40, -38], [58, -12], [64, 14], [42, 38], [36, 64], [52, 96], [44, 140], [60, 200], [50, 330]] }],
+  // the road to the pen, a branch to the farm and its field, a trodden way to the holy well and one to the jetty
   paths: [
-    { pts: [[-4, 130], [2, 84], [4, 50], [-2, 16], [2, -14], [12, -30], [16, -34]] },
-    { pts: [[2, -14], [-10, -42], [-14, -80], [-34, -130], [-30, -180]], strength: 0.6 },
-    { pts: [[-2, 16], [-26, 10], [-50, 24]], strength: 0.45 },
+    { pts: [[-14, 160], [-4, 130], [2, 84], [4, 50], [-2, 16], [2, -14], [12, -30], [16, -38], [15.5, -43]] },
+    { pts: [[2, -14], [-7, -32], [-11, -50], [-19, -64], [-31, -74]], strength: 0.7 },
+    { pts: [[-31, -74], [-42, -69], [-49, -60]], strength: 0.55 },
+    { pts: [[-1.6, 14], [-18, 12], [-34.5, 19], [-46, 24], [-55, 29]], kind: 'foot' },
+    { pts: [[3.6, 56], [16, 59], [29, 62]], kind: 'foot' },
   ],
-  dirt: [{ x: 15, z: -47, r: 9, s: 0.55 }],
+  dirt: [{ x: 15, z: -47, r: 9, s: 0.55 }, { x: -31, z: -76, r: 6, s: 0.7 }],
   walls: [
-    { pts: [[-22, 128], [-30, 92], [-26, 66], [-36, 44], [-34, 26]] },
-    { pts: [[-36, 12], [-44, -14], [-62, -30], [-66, -62], [-50, -96], [-54, -130]] },
+    { pts: [[-22, 128], [-30, 92], [-26, 66], [-36, 44], [-34, 26]], style: 'tumble' },
+    { pts: [[-36, 12], [-44, -14], [-62, -30], [-66, -62], [-50, -96], [-54, -130]], style: 'bank' },
+  ],
+  houses: [{ x: -38, z: -82, yaw: -0.7, w: 4.8, d: 9.5, smoke: true, tone: 'white' }],
+  nooks: [
+    { kind: 'well', x: -59, z: 30, yaw: 1.7 }, { kind: 'jetty', x: 31, z: 62, yaw: 0.05 }, { kind: 'orchard', x: -12, z: -88, yaw: 0.15 },
+    { kind: 'oldoak', x: 32, z: -6, yaw: 0.5 }, { kind: 'churns', x: 7, z: 97, yaw: -1.5 }, { kind: 'spring', x: 10, z: -98, yaw: 0.7 },
+  ],
+  fields: [
+    { kind: 'plough', pts: [[-59, -38], [-46, -34], [-44, -56], [-57, -62]], along: 0.2, clear: true },
+    { kind: 'bluebell', x: -56, z: 58, r: 13, rz: 34, soft: 0.8 }, { kind: 'daffodil', x: -12, z: 90, r: 10, rz: 5, yaw: 0.4 },
+    { kind: 'daisy', x: -18, z: 27, r: 9, rz: 7 }, { kind: 'buttercup', x: 30, z: -82, r: 15, rz: 9, yaw: 0.5 }, { kind: 'rushes', x: 47, z: 20, r: 5, rz: 12, yaw: -0.5 },
+    { kind: 'mown', x: -26, z: -68, r: 8, rz: 5, along: 0.6 },
   ],
   goal: { type: 'pen', x: 15, z: -47, w: 21, d: 16, yaw: 0.12, gate: 6, side: 's' },
   trees: [
@@ -53,23 +67,24 @@ const meadow = {
     { type: ['ash', 'oak'], x: 98, z: 62, rx: 28, rz: 46, n: 45, gap: 0.85 },
     { type: ['ash', 'birch'], x: 108, z: -60, rx: 20, rz: 60, n: 34, gap: 0.9 },
     { type: ['ash', 'spruce'], x: 20, z: -165, rx: 55, rz: 10, n: 34, gap: 0.85 },
-    { type: 'thorn', x: -12, z: -100, scale: 1.1 },
+    { type: 'thorn', x: 24, z: -100, scale: 1.1 }, { type: 'thorn', x: -42, z: -4, scale: 1 }, { type: 'thorn', x: -60, z: -26, scale: 1.15 }, { type: 'birch', x: -26, z: -40, scale: 1.1 }, { type: 'birch', x: -23, z: -42.5, scale: 0.85 },
   ],
   rocks: [
     { x: -9, z: -24, r: 3.1, sy: 1.25, v: 1 }, { x: -12.5, z: -21.5, r: 1.5 }, { x: -6, z: -21, r: 1.1 },
     { x: -52, z: 2, r: 2.4, sy: 1.1 }, { x: -55, z: 7, r: 1.4 }, { x: -48, z: 6, r: 1 },
     { x: -9, z: -22, rx: 9, n: 10 }, { x: -50, z: 5, rx: 12, n: 12 }, { x: 10, z: 0, rx: 100, n: 26, size: [0.2, 0.7] },
     { x: 40, z: -110, rx: 20, n: 8, size: [0.5, 1.5] },
-    { x: 27, z: 22, r: 1.9, sy: 0.9 }, { x: 29.6, z: 20.4, r: 1.2 }, { x: -24, z: 34, r: 1.6 }, { x: 62, z: -22, r: 2.6, sy: 1 },
+    { x: 27, z: 22, r: 1.9, sy: 0.9 }, { x: -24, z: 38, r: 1.2 }, { x: 62, z: -22, r: 2.6, sy: 1 },
   ],
   shrubs: [
     { kind: 'gorse', x: 78, z: -30, rx: 22, rz: 40, n: 20 }, { kind: 'gorse', x: -30, z: -115, rx: 18, n: 9 },
-    { kind: 'heather', x: -52, z: 6, rx: 13, n: 14 }, { kind: 'heather', x: -8, z: -22, rx: 9, n: 8 },
+    { kind: 'heather', x: -52, z: 6, rx: 13, n: 14 }, { kind: 'gorse', x: -8, z: -22, rx: 8, n: 5 },
     { kind: 'heather', x: 88, z: 0, rx: 22, rz: 50, n: 24 },
-    { kind: 'heather', x: 27, z: 21, rx: 5, n: 7 }, { kind: 'gorse', x: 64, z: -23, rx: 7, n: 5 }, { kind: 'gorse', x: -26, z: 35, rx: 4, n: 3 },
+    { kind: 'primrose', x: 27, z: 23, rx: 4, n: 9 }, { kind: 'fern', x: 28, z: 21, rx: 3.5, n: 4 }, { kind: 'gorse', x: 64, z: -23, rx: 7, n: 5 },
+    { kind: 'daffodil', x: -13, z: 90, rx: 9, rz: 4, n: 16 }, { kind: 'daffodil', x: -31, z: -68, rx: 6, rz: 3, n: 8 }, { kind: 'primrose', x: -44, z: -16, rx: 6, rz: 18, n: 16 }, { kind: 'iris', x: 47, z: 22, rx: 5, rz: 12, n: 14 }, { kind: 'foxglove', x: -44, z: 52, rx: 8, rz: 26, n: 12 },
     { kind: 'fern', x: -40, z: 40, rx: 12, rz: 50, n: 40 }, { kind: 'fern', x: 70, z: 60, rx: 14, rz: 30, n: 20 },
   ],
-  keep: [[-2, 50, 18], [2, 66, 8]],
+  keep: [[-2, 50, 18], [2, 66, 8], [-35, 19, 5]],
   bounds: box(-66, 92, -118, 104),
   sheep: [{ x: -4, z: 47, n: 22, r: 13 }],
   dog: [5, 70],
@@ -78,7 +93,7 @@ const meadow = {
 };
 
 const cliffs = {
-  id: 'cliffs', seed: 23, yaw: 0, moods: ['sea', 'sea'], flock: 36,
+  id: 'cliffs', season: 'summer', seed: 23, yaw: 0, moods: ['sea', 'sea'], flock: 36,
   coast: coastline([[-70, 400], [-58, 180], [-62, 110], [-70, 60], [-60, 22], [-45, 0], [-48, -20], [-72, -34], [-112, -40], [-138, -62], [-124, -96], [-78, -112], [-20, -116], [20, -122], [60, -138], [90, -190], [110, -300], [90, -480]], 1),
   ground(x, z) {
     let h = 21 + (fbm(x * 0.012 + 8, z * 0.012, 3) - 0.5) * 9 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 1.2;
@@ -92,16 +107,28 @@ const cliffs = {
   },
   heather: (x, z) => smooth(46, 70, x) * 1.0 + smooth(10, 3, Math.hypot(x + 30, z - 70)) * 0.5,
   rivers: [{ width: 7, pts: [[170, -30], [120, -14], [92, 4], [70, 0], [58, 16], [40, 26], [30, 44], [14, 58], [6, 80], [-10, 102], [-34, 120], [-66, 125]], bank: 6, depth: 0.8 }],
+  // the road to the ring fort, a branch to the turf bank; footpaths to the huts, the tower, the dolmen and the lookout
   paths: [
-    { pts: [[96, 74], [66, 58], [44, 44], [33, 32], [20, 24], [6, 6], [-6, -20], [-10, -40]] },
-    { pts: [[20, 24], [40, 6], [44, -24], [30, -52]], strength: 0.55 },
-    { pts: [[6, 6], [-16, 14], [-30, 30], [-34, 60]], strength: 0.4 },
+    { pts: [[134, 96], [96, 74], [66, 58], [44, 44], [33, 32], [20, 24], [6, 6], [-3, -16], [-6, -26], [-8, -36]], fade: [0, 9] },
+    { pts: [[20, 24], [36, 13], [46, -6], [52, -26], [56, -38]], strength: 0.6 },
+    { pts: [[52, -26], [47, -46], [42, -66], [40, -84]], kind: 'foot' },
+    { pts: [[6, 6], [-4, 8.5], [-13, 8], [-22, 16], [-35, 30], [-46, 38], [-54, 39.5], [-60, 40]], kind: 'foot' },
+    { pts: [[74, 62.5], [66, 76], [60, 85]], kind: 'foot' },
   ],
   dirt: [{ x: -14, z: 7, r: 5, s: 0.7 }],
   bridges: [{ x: 35.5, z: 35.5, yaw: 0.86, len: 13, width: 4.6 }],
   walls: [
-    { pts: [[-7, -19], [-22, -22], [-36, -38], [-34, -62], [-18, -78], [6, -82], [26, -72], [34, -50], [28, -30], [14, -19], [2, -17.5]] },
-    { pts: [[-48, 100], [-40, 70], [-46, 40], [-40, 10], [-41, -20]] },
+    { pts: [[-7, -19], [-22, -22], [-36, -38], [-34, -62], [-18, -78], [6, -82], [26, -72], [34, -50], [28, -30], [14, -19], [2, -17.5]], style: 'cashel' },
+    { pts: [[-48, 100], [-40, 70], [-46, 40], [-40, 10], [-41, -20]], style: 'slab' },
+  ],
+  nooks: [
+    { kind: 'turf', x: 61, z: -45, yaw: -0.5 }, { kind: 'tower', x: 40, z: -91 }, { kind: 'lookout', x: -62.5, z: 40, yaw: -1.57 }, { kind: 'stile', x: -45.7, z: 38, yaw: 1.5 },
+    { kind: 'clochan', x: 59, z: 91, yaw: 3.0 }, { kind: 'signpost', x: 25.5, z: 18, yaw: 0.4 },
+  ],
+  fields: [
+    { kind: 'thrift', x: -60, z: 74, r: 6, rz: 24, yaw: 0.1 }, { kind: 'thrift', x: -48, z: -12, r: 5, rz: 9 }, { kind: 'squill', x: -26, z: -98, r: 26, rz: 8, yaw: 0.1 },
+    { kind: 'buttercup', x: -12, z: -60, r: 13, rz: 8, yaw: 0.4 }, { kind: 'daisy', x: -20, z: 44, r: 10, rz: 14, yaw: 0.5 }, { kind: 'rushes', x: 1, z: 78, r: 5, rz: 13, yaw: -0.6 },
+    { kind: 'heath', x: 66, z: -38, r: 17, rz: 24 }, { kind: 'lawn', x: -14, z: 4, r: 9, rz: 8 }, { kind: 'clover', x: 14, z: -4, r: 9, rz: 6, yaw: 0.6 },
   ],
   goal: { type: 'zone', x: -2, z: -50, r: 23, gateMid: [-2.5, -18.5], out: [0, 1] },
   trees: [
@@ -115,15 +142,15 @@ const cliffs = {
     { x: -14, z: 3, rx: 9, n: 14, size: [0.2, 0.7] }, { x: 34, z: -4, r: 1.7 }, { x: 32, z: -2, r: 1.1 }, { x: 36, z: -1, r: 0.9 },
     { x: -34, z: 96, r: 2.6, sy: 1.1 }, { x: -30, z: 99, r: 1.6 }, { x: 70, z: 0, rx: 40, rz: 110, n: 50, size: [0.4, 1.8] },
     { x: 0, z: 0, rx: 60, rz: 90, n: 18, size: [0.2, 0.6] },
-    { x: 24, z: 28, r: 2.1, sy: 0.9 }, { x: 26.8, z: 26.6, r: 1.3 }, { x: -26, z: 22, r: 1.8 }, { x: 14, z: 56, r: 1.5 }, { x: 50, z: 26, r: 2.4, sy: 1.1 },
+    { x: 12, z: 30, r: 2.1, sy: 0.9 }, { x: -29, z: 16, r: 1.8, sy: 1.3 }, { x: 14, z: 56, r: 1.5 }, { x: 50, z: 26, r: 2.4, sy: 1.1 },
   ],
   shrubs: [
     { kind: 'gorse', x: 32, z: -4, rx: 6, n: 7 }, { kind: 'gorse', x: -36, z: 90, rx: 10, rz: 26, n: 16 },
     { kind: 'gorse', x: 60, z: 70, rx: 18, n: 10 }, { kind: 'heather', x: 72, z: 0, rx: 24, rz: 90, n: 85, scale: 1.1 },
-    { kind: 'gorse', x: 62, z: -60, rx: 14, rz: 30, n: 10 }, { kind: 'heather', x: 44, z: 72, rx: 14, n: 16 },
-    { kind: 'heather', x: 25, z: 28, rx: 5, n: 7 }, { kind: 'heather', x: -26, z: 23, rx: 5, n: 6 }, { kind: 'gorse', x: 51, z: 27, rx: 6, n: 5 }, { kind: 'heather', x: 14, z: 57, rx: 4, n: 5 },  { kind: 'fern', x: 30, z: 60, rx: 24, n: 14 },
+    { kind: 'gorse', x: 66, z: -78, rx: 12, rz: 14, n: 9 }, { kind: 'heather', x: 44, z: 72, rx: 14, n: 16 },
+    { kind: 'foxglove', x: 12, z: 29, rx: 4, n: 7 }, { kind: 'thrift', x: -60, z: 72, rx: 6, rz: 24, n: 34 }, { kind: 'thrift', x: -48, z: -12, rx: 4, rz: 8, n: 12 }, { kind: 'cotton', x: 66, z: -36, rx: 14, rz: 22, n: 40 }, { kind: 'iris', x: 0, z: 78, rx: 8, rz: 14, n: 16 }, { kind: 'thistle', x: 30, z: -8, rx: 9, n: 9 }, { kind: 'gorse', x: 51, z: 27, rx: 6, n: 5 }, { kind: 'fern', x: 14, z: 57, rx: 3, n: 5 }, { kind: 'fern', x: 30, z: 60, rx: 24, n: 14 },
   ],
-  keep: [[-2, -18, 10], [-14, 3, 4]],
+  keep: [[-2, -18, 10], [-14, 3, 4], [35, 35, 9]],
   bounds: box(-80, 88, -122, 112),
   sheep: [
     { x: -10, z: 14, n: 9, r: 7 }, { x: 22, z: 2, n: 8, r: 8 }, { x: 44, z: -14, n: 4, r: 5 }, { x: -30, z: 48, n: 6, r: 7 },
@@ -135,7 +162,7 @@ const cliffs = {
 };
 
 const bridge = {
-  id: 'bridge', seed: 37, yaw: 0, moods: ['shower', 'after'], flock: 44,
+  id: 'bridge', season: 'autumn', seed: 37, yaw: 0, moods: ['drizzle', 'october'], flock: 44,
   ground(x, z) {
     const valley = Math.abs(z - 8 - 10 * Math.sin(x * 0.03));
     let h = 7.5 + smooth(4, 70, valley) * 6 + (fbm(x * 0.014 + 1, z * 0.014 + 6, 3) - 0.5) * 7 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 1.1;
@@ -150,44 +177,60 @@ const bridge = {
   heather: (x, z) => smooth(60, 120, -x) * 0.85 + smooth(120, 190, -z) * 0.8,
   sand: () => 0,
   rivers: [{ width: 10.5, bank: 9, depth: 1.0, pts: [[-330, -40], [-200, -10], [-130, 14], [-92, 2], [-60, -8], [-30, 6], [0, 16], [30, 14], [58, 2], [90, 6], [130, 26], [200, 40], [330, 60]] }],
+  // the road over the bridge to the pen; branches to the farmhouse, the mill, the old house and the boat on the lough, and west into the wood
   paths: [
-    { pts: [[20, 128], [14, 92], [2, 66], [4, 42], [1, 24], [0, 8], [-4, -12], [-16, -34], [-26, -52], [-30, -62]] },
-    { pts: [[-4, -12], [16, -30], [40, -44], [50, -80], [40, -130]], strength: 0.55 },
-    { pts: [[2, 66], [-40, 60], [-90, 74]], strength: 0.5 },
+    { pts: [[32, 160], [20, 128], [14, 92], [2, 66], [4, 42], [1, 24], [0, 8], [-4, -12], [-16, -34], [-26, -52], [-30, -64], [-30.5, -70]] },
+    { pts: [[-19, -40], [-15, -52], [-13, -62], [-12, -71]], strength: 0.7 },
+    { pts: [[-7, -18], [-16, -14], [-24, -10], [-30, -7.6]], strength: 0.7 },
+    { pts: [[-4, -12], [10, -22], [28, -27], [44, -27], [57, -29]], strength: 0.6 },
+    { pts: [[50, -27.6], [47, -44], [50, -62], [53, -76]], kind: 'foot' },
+    { pts: [[2, 66], [-20, 60], [-40, 60], [-66, 66], [-90, 74], [-140, 88]], strength: 0.6 },
+    { pts: [[-12, -71], [-12, -80], [-6, -88], [-3, -92]], kind: 'foot' },
   ],
-  dirt: [{ x: -30, z: -73, r: 9, s: 0.5 }, { x: -10, z: -66, r: 5, s: 0.7 }, { x: 0.5, z: 26, r: 5, s: 0.7 }, { x: -1, z: 4, r: 4, s: 0.7 }],
+  dirt: [{ x: -30, z: -73, r: 9, s: 0.5 }, { x: -11.5, z: -70, r: 5, s: 0.7 }, { x: 0.5, z: 26, r: 5, s: 0.7 }, { x: -1, z: 4, r: 4, s: 0.7 }, { x: 58, z: -29, r: 3.5, s: 0.6 }],
   bridges: [{ x: 0.5, z: 15.5, yaw: Math.PI / 2 + 0.05, len: 17, width: 5.4, stone: true }],
   walls: [
-    { pts: [[-80, 40], [-50, 34], [-30, 32], [-12, 34]] }, { pts: [[14, 34], [34, 32], [62, 26], [86, 34]] },
-    { pts: [[-60, -26], [-56, -56], [-64, -92]] }, { pts: [[8, -46], [6, -76], [14, -100], [40, -108]] },
-    { pts: [[60, 60], [44, 78], [48, 104]] },
+    { pts: [[-80, 40], [-50, 34], [-30, 32], [-12, 34]], style: 'round' }, { pts: [[14, 34], [34, 32], [62, 26], [86, 34]], style: 'round' },
+    { pts: [[-60, -26], [-56, -56], [-64, -92]], style: 'tumble' }, { pts: [[8, -46], [6, -76], [14, -100], [40, -108]] },
+    { pts: [[60, 60], [44, 78], [48, 104]], style: 'bank' },
+  ],
+  nooks: [
+    { kind: 'mill', x: -30, z: -2, yaw: 3.05 }, { kind: 'ridges', x: -3, z: -99, s: 0.95 }, { kind: 'woodpile', x: 0.5, z: -64, yaw: 1.3 }, { kind: 'hayrick', x: -49, z: -77 },
+    { kind: 'cart', x: -5, z: -57, yaw: 0.6, load: 'apples' }, { kind: 'swing', x: -22.4, z: 54 }, { kind: 'toadstools', x: -56, z: 74 },
+  ],
+  boats: [{ x: 53, z: -80, yaw: 0.9 }],
+  fields: [
+    { kind: 'stubble', x: 76, z: 42, r: 12, rz: 7, yaw: 0.2, along: 0.3, clear: true }, { kind: 'rushes', x: -52, z: 14, r: 15, rz: 4, yaw: -0.25 }, { kind: 'rushes', x: 44, z: 18, r: 13, rz: 4, yaw: 0.4 },
+    { kind: 'heath', x: -78, z: -48, r: 14, rz: 28 }, { kind: 'lawn', x: -34, z: -48, r: 12, rz: 8, yaw: 0.5 }, { kind: 'long', x: 28, z: -78, r: 11, rz: 18 }, { kind: 'lawn', x: 24, z: 76, r: 12, rz: 9 },
   ],
   houses: [{ x: -7, z: -72, yaw: 0.2, w: 5, d: 10, door: 1, smoke: true, tone: 'white' }, { x: 60, z: -34, yaw: 1.2, w: 4.4, d: 8, smoke: false, tone: 'stone' }],
-  goal: { type: 'pen', x: -30, z: -74, w: 24, d: 18, yaw: 0.1, gate: 6.5, side: 's', wall: 'wall' },
+  goal: { type: 'pen', x: -30, z: -74, w: 24, d: 18, yaw: 0.1, gate: 6.5, side: 's', wall: 'wall', style: 'round' },
   trees: [
-    { type: 'ash', x: 4, z: -80, scale: 1.2 }, { type: 'oak', x: -26, z: 54, scale: 1.2 }, { type: 'birch', x: 24, z: 4, rx: 8, rz: 5, n: 4 },
-    { type: ['ash', 'oak', 'birch'], x: -92, z: 64, rx: 26, rz: 30, n: 42, gap: 0.85 }, { type: ['ash', 'birch'], x: 92, z: 80, rx: 30, rz: 36, n: 46, gap: 0.85 },
+    { type: 'ash', x: 4, z: -80, scale: 1.2 }, { type: 'oak', x: -26, z: 54, scale: 1.2 }, { type: 'birch', x: 24, z: 4, rx: 8, rz: 5, n: 5 },
+    { type: 'beech', x: -40, z: 68, scale: 1 }, { type: 'beech', x: 33, z: 86, scale: 1.1 }, { type: 'beech', x: 30, z: 40, scale: 0.85 }, { type: 'beech', x: 20, z: -44, scale: 0.95 }, { type: 'apple', x: -1, z: -78, scale: 0.9 }, { type: 'apple', x: -2, z: -84, scale: 1 },
+    { type: 'rowan', x: -46, z: 37, scale: 1.1 }, { type: 'rowan', x: -16, z: 30, scale: 0.95 }, { type: 'rowan', x: 50, z: 25, scale: 1.05 }, { type: 'rowan', x: -52, z: -44, scale: 1.1 }, { type: 'rowan', x: 11, z: -56, scale: 1 }, { type: 'rowan', x: -44, z: -18, scale: 0.9 },
+    { type: ['beech', 'oak', 'birch', 'ash'], x: -92, z: 64, rx: 26, rz: 30, n: 42, gap: 0.85 }, { type: ['beech', 'birch', 'ash'], x: 92, z: 80, rx: 30, rz: 36, n: 46, gap: 0.85 },
     { type: ['spruce'], x: -104, z: -60, rx: 26, rz: 44, n: 52, gap: 0.8 }, { type: ['birch', 'ash'], x: 74, z: -70, rx: 18, rz: 10, n: 12 },
   ],
   stones: [{ x: 34, z: -66, n: 7, r: 7 }],
   rocks: [{ x: 0, z: 30, rx: 90, rz: 80, n: 40, size: [0.2, 0.9] }, { x: -44, z: -40, r: 2, sy: 1 }, { x: 70, z: 50, r: 2.4 },
-    { x: -20, z: 40, r: 1.7 }, { x: -22.6, z: 41.4, r: 1.2 }, { x: 14, z: 36, r: 1.4 }, { x: 8, z: -34, r: 2, sy: 0.9 }, { x: 52, z: -40, r: 2.2 }],
+    { x: 14, z: 38, r: 1.4 }, { x: 9, z: -35, r: 2, sy: 1.3 }, { x: 36, z: -46, r: 2.2 }],
   shrubs: [
     { kind: 'gorse', x: 40, z: 42, rx: 26, rz: 8, n: 14 }, { kind: 'gorse', x: -70, z: 26, rx: 20, rz: 8, n: 10 }, { kind: 'heather', x: -76, z: -40, rx: 22, rz: 40, n: 36 },
     { kind: 'fern', x: -86, z: 50, rx: 26, rz: 26, n: 40 }, { kind: 'fern', x: 80, z: 60, rx: 24, rz: 26, n: 34 }, { kind: 'reed', x: 86, z: -82, rx: 34, rz: 26, n: 40 },
     { kind: 'heather', x: 40, z: -110, rx: 30, rz: 12, n: 20 },
-    { kind: 'heather', x: -21, z: 41, rx: 5, n: 7 }, { kind: 'gorse', x: 9, z: -35, rx: 5, n: 4 }, { kind: 'heather', x: 52, z: -41, rx: 6, n: 7 }, { kind: 'heather', x: 14, z: 37, rx: 4, n: 4 },
+    { kind: 'fern', x: 9, z: -35, rx: 4, n: 6 }, { kind: 'dock', x: -40, z: 16, rx: 26, rz: 4, n: 22 }, { kind: 'dock', x: 46, z: 20, rx: 16, rz: 4, n: 14 }, { kind: 'heather', x: 36, z: -47, rx: 5, n: 6 }, { kind: 'toadstool', x: 24, z: 3, rx: 7, rz: 4, n: 8 }, { kind: 'toadstool', x: -82, z: 62, rx: 14, rz: 18, n: 12 }, { kind: 'thistle', x: -34, z: -38, rx: 14, n: 9 },
   ],
-  keep: [[0, 62, 14], [34, -66, 8], [0, 15, 13], [-28, -58, 8]],
+  keep: [[-30, -8, 7], [0, 62, 14], [34, -66, 8], [0, 15, 13], [-28, -58, 8]],
   bounds: box(-92, 96, -112, 108),
   sheep: [{ x: -4, z: 64, n: 20, r: 12 }, { x: 34, z: 56, n: 10, r: 8 }, { x: -44, z: 50, n: 9, r: 7 }, { x: 30, z: -24, n: 5, r: 5 }],
   dog: [12, 82],
   hares: [[30, -50], [-40, -30], [50, 66]],
-  life: { gulls: 0, crows: 6, larks: 1, swallows: 6, seeds: 30, heron: [-14, 8], donkey: [22, -88], butterflies: 6, farmer: [-19, -61] },
+  life: { gulls: 0, crows: 6, larks: 1, heron: [-14, 8], donkey: [22, -78], farmer: [-19, -61] },
 };
 
 const strand = {
-  id: 'strand', seed: 53, yaw: 0, moods: ['golden', 'sunset'], flock: 55,
+  id: 'strand', season: 'summer', seed: 53, yaw: 0, moods: ['golden', 'sunset'], flock: 55,
   coast: coastline([[-420, 60], [-200, 34], [-120, 18], [-70, 26], [-30, 14], [10, 16], [50, 26], [90, 14], [150, 30], [260, 20], [420, 40]], 1),
   ground(x, z) {
     const d = this.coast(x, z);
@@ -205,29 +248,41 @@ const strand = {
   },
   heather: (x, z) => smooth(80, 120, z) * 0.6 + smooth(12, 4, Math.hypot(x - 14, z + 100)) * 0.7,
   sand: (x, z, h) => smooth(2.7, 1.7, h + (noise2(x * 0.12, z * 0.12) - 0.5) * 1.6),
+  // the road runs out onto the sand; a branch to the cottage, from there down to the boats; over the bar to the chapel
   paths: [
-    { pts: [[30, 130], [24, 96], [6, 70], [2, 44], [-2, 28]] }, { pts: [[6, 70], [-40, 74], [-90, 60]], strength: 0.5 },
-    { pts: [[-4, -52], [-8, -70], [-10, -86]], strength: 0.45, ruts: false },
+    { pts: [[42, 164], [30, 130], [24, 96], [6, 70], [2, 44], [-2, 28], [-3, 2]], fade: [0, 12] },
+    { pts: [[6, 70], [18, 75.5], [30, 77.5], [42, 75.5]], strength: 0.65 },
+    { pts: [[42, 74], [40, 58], [37, 40], [34.5, 22.5]], kind: 'foot' },
+    { pts: [[1.6, 43], [-12, 35], [-23, 24], [-28, 15]], kind: 'foot' },
+    { pts: [[-4, -54], [-7, -68], [-5, -84], [1, -97], [4, -101.6]], kind: 'foot', fade: [6, 0] },
   ],
+  dirt: [{ x: 42, z: 75.5, r: 4, s: 0.7 }],
   walls: [
-    { pts: [[-92, 84], [-60, 92], [-30, 88], [-8, 92]] }, { pts: [[14, 92], [42, 86], [80, 92]] },
-    { pts: [[-22, -100], [-14, -110], [4, -112], [14, -104]] },
+    { pts: [[-92, 84], [-60, 92], [-30, 88], [-8, 92]], style: 'slab' }, { pts: [[27, 89.5], [44, 86], [80, 92]], style: 'round' },
   ],
-  houses: [{ x: 46, z: 74, yaw: 0.9, w: 4.8, d: 9.5, smoke: true, tone: 'white' }],
+  nooks: [
+    { kind: 'chapel', x: 10, z: -102, yaw: 0.05 }, { kind: 'boatyard', x: 31, z: 19, yaw: -0.3 }, { kind: 'washing', x: 55, z: 65, yaw: 0.3 }, { kind: 'garden', x: 57, z: 79, yaw: 0.12 },
+    { kind: 'wreck', x: -44, z: -3, yaw: 0.45 }, { kind: 'campfire', x: -30, z: 10, yaw: 0.4 },
+  ],
+  fields: [
+    { kind: 'poppy', x: -34, z: 70, r: 15, rz: 8, yaw: 0.15 }, { kind: 'clover', x: 20, z: 50, r: 9, rz: 6, yaw: -0.4 }, { kind: 'buttercup', x: -66, z: 42, r: 13, rz: 8, yaw: 0.3 }, { kind: 'daisy', x: 56, z: 40, r: 10, rz: 8 },
+    { kind: 'mown', x: 26, z: 66, r: 10, rz: 5, along: 0.5, yaw: 0.2 }, { kind: 'shell', x: 14, z: 3, r: 5, rz: 2, yaw: 0.2 }, { kind: 'shell', x: -14, z: -20, r: 3, rz: 5 }, { kind: 'long', x: -84, z: 64, r: 14, rz: 12 },
+    { kind: 'thrift', x: -26, z: -84, r: 9, rz: 13, yaw: -0.3 }, { kind: 'squill', x: 24, z: -84, r: 8, rz: 10 },
+  ],
+  houses: [{ x: 46, z: 74, yaw: 0.35, w: 4.8, d: 9.5, smoke: true, tone: 'white' }],
   goal: { type: 'zone', x: -6, z: -90, r: 26 },
-  trees: [{ type: 'thorn', x: 12, z: -88, scale: 1.15 }, { type: 'thorn', x: -30, z: 78, scale: 1 }, { type: 'thorn', x: 60, z: 96, rx: 40, rz: 8, n: 8 }, { type: 'thorn', x: -70, z: 100, rx: 30, rz: 8, n: 6 }],
-  stones: [{ x: -20, z: -84, n: 1, r: 0 }],
+  trees: [{ type: 'thorn', x: 24, z: -96, scale: 1.15 }, { type: 'thorn', x: -30, z: 78, scale: 1 }, { type: 'thorn', x: 60, z: 96, rx: 40, rz: 8, n: 8 }, { type: 'thorn', x: -70, z: 100, rx: 30, rz: 8, n: 6 }],
   boats: [{ x: 38, z: 18, yaw: 0.7 }],
   solids: [[38, 18, 1.6]],
   rocks: [
     { x: 70, z: 0, rx: 34, rz: 18, n: 30, size: [0.4, 1.6] }, { x: -80, z: 6, rx: 26, rz: 16, n: 24, size: [0.4, 1.6] }, { x: -10, z: -96, rx: 40, rz: 30, n: 26, size: [0.3, 1.2] },
     { x: 6, z: 70, rx: 90, rz: 26, n: 14, size: [0.2, 0.7] },
-    { x: -24, z: 44, r: 1.8 }, { x: 22, z: 60, r: 1.6 }, { x: 60, z: 40, r: 2.3, sy: 1 },
+    { x: -24, z: 46, r: 1.8, sy: 1.2 }, { x: 60, z: 40, r: 2.3, sy: 1 },
   ],
   shrubs: [
     { kind: 'marram', x: 0, z: 36, rx: 100, rz: 14, n: 150 }, { kind: 'marram', x: -6, z: -90, rx: 40, rz: 32, n: 60 },
-    { kind: 'gorse', x: 70, z: 70, rx: 24, rz: 16, n: 14 }, { kind: 'gorse', x: -64, z: 70, rx: 20, rz: 12, n: 12 }, { kind: 'heather', x: 14, z: -102, rx: 10, n: 12 },
-    { kind: 'heather', x: 22, z: 61, rx: 5, n: 6 }, { kind: 'heather', x: 60, z: 41, rx: 6, n: 8 }, { kind: 'heather', x: -24, z: 45, rx: 4, n: 5 },
+    { kind: 'gorse', x: 70, z: 70, rx: 24, rz: 16, n: 14 }, { kind: 'gorse', x: -64, z: 70, rx: 20, rz: 12, n: 12 }, { kind: 'heather', x: -22, z: -106, rx: 9, n: 10 },
+    { kind: 'poppy', x: -34, z: 70, rx: 15, rz: 7, n: 60 }, { kind: 'montbretia', x: -44, z: 87, rx: 22, rz: 3, n: 18 }, { kind: 'montbretia', x: 40, z: 81, rx: 4, rz: 3, n: 5 }, { kind: 'thrift', x: -28, z: -84, rx: 9, rz: 14, n: 26 }, { kind: 'thistle', x: 58, z: 42, rx: 6, n: 8 }, { kind: 'fern', x: -24, z: 45, rx: 4, n: 6 },
   ],
   keep: [[4, 60, 14], [-3, 20, 12], [-4, -48, 9], [-6, -84, 8]],
   bounds: box(-104, 100, -132, 104),
@@ -239,7 +294,7 @@ const strand = {
 
 /** The big one: six cottages' worth of fields on a headland, and a second dog to help. */
 const ceann = {
-  id: 'ceann', seed: 97, yaw: 0, moods: ['sea', 'golden'], flock: 150, mate: [-30, 100],
+  id: 'ceann', season: 'late', seed: 97, yaw: 0, moods: ['sea', 'golden'], flock: 150, mate: [-30, 100],
   coast: coastline([[-88, 420], [-92, 160], [-84, 100], [-90, 52], [-80, 12], [-72, -28], [-46, -58], [-28, -80], [-16, -122], [4, -146], [40, -150], [72, -134], [110, -152], [170, -230], [200, -420]], 1),
   ground(x, z) {
     let h = 19 + (fbm(x * 0.011 + 41, z * 0.011, 3) - 0.5) * 8 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 0.9;
@@ -251,19 +306,32 @@ const ceann = {
   },
   heather: (x, z) => smooth(74, 100, x) * 0.9 + smooth(-64, -82, x) * 0.6,
   rivers: [{ width: 6.5, bank: 6, depth: 0.8, pts: [[210, -110], [150, -88], [104, -66], [84, -36], [71, -6], [58, 20], [45, 46], [26, 74], [8, 98], [-6, 124], [-26, 180], [-60, 330]] }],
+  // crossroads between the fields: the road out to the old tree, west to the lime kiln, east over the plank bridge to the round tower
   paths: [
-    { pts: [[-38, 126], [-30, 104], [-22, 70], [-8, 36], [2, 8], [10, -24], [20, -56], [27, -82]] },
-    { pts: [[-76, 36], [-40, 24], [2, 8], [36, 0], [71, -7], [104, -16]], strength: 0.7 },
-    { pts: [[-26, 92], [14, 90], [44, 88], [74, 64]], strength: 0.5 },
+    { pts: [[-62, 168], [-38, 126], [-30, 104], [-22, 70], [-8, 36], [2, 8], [10, -24], [20, -56], [27, -82], [30, -94]], fade: [0, 9] },
+    { pts: [[-71, 36], [-40, 24], [2, 8], [36, 0], [71, -7], [88.5, -13]], strength: 0.7 },
+    { pts: [[-26, 92], [0, 90.4], [14, 90], [28, 90], [46, 89], [61, 86.5]], strength: 0.6 },
+    { pts: [[-32, 108], [-42, 107], [-52, 105.5], [-60, 104]], strength: 0.7 },
+    { pts: [[87, -12.6], [89.5, -23], [92.5, -34.5]], kind: 'foot' },
+    { pts: [[34, 90], [37, 95], [40, 100]], strength: 0.5 },
   ],
-  dirt: [{ x: 2, z: 8, r: 6, s: 0.55 }, { x: -52, z: 98, r: 7, s: 0.55 }, { x: 28, z: -80, r: 5, s: 0.5 }],
+  dirt: [{ x: 2, z: 8, r: 6, s: 0.55 }, { x: -56, z: 105, r: 6, s: 0.6 }, { x: 62, z: 86.5, r: 4, s: 0.6 }, { x: 28, z: -80, r: 5, s: 0.5 }],
   bridges: [{ x: 70.5, z: -5, yaw: -0.24, len: 12, width: 4.6 }, { x: 14, z: 90, yaw: 0, len: 13, width: 4.4 }],
   walls: [
     { pts: [[-17, 38], [-12, 22], [-38, 33], [-64, 41], [-68, 62], [-56, 82], [-34, 80], [-27, 64]] },
-    { pts: [[8, 27], [12, 14], [42, 9], [44, 22], [34, 44], [16, 64], [-3, 62], [0, 46]] },
-    { pts: [[-4, -14], [-8, -2], [-36, 12], [-61, 18], [-59, -6], [-42, -28], [-14, -42], [2, -34]] },
-    { pts: [[18, -22], [14, -6], [40, -12], [58, -16], [64, -34], [57, -54], [36, -60], [26, -47]] },
-    { pts: [[20, -84], [10, -96], [6, -114], [14, -130], [32, -137], [50, -130], [59, -113], [54, -95], [38, -84]] },
+    { pts: [[8, 27], [12, 14], [42, 9], [44, 22], [34, 44], [16, 64], [-3, 62], [0, 46]], style: 'slab' },
+    { pts: [[-4, -14], [-8, -2], [-36, 12], [-61, 18], [-59, -6], [-42, -28], [-14, -42], [2, -34]], style: 'round' },
+    { pts: [[18, -22], [14, -6], [40, -12], [58, -16], [64, -34], [57, -54], [36, -60], [26, -47]], style: 'bank' },
+    { pts: [[20, -84], [10, -96], [6, -114], [14, -130], [32, -137], [50, -130], [59, -113], [54, -95], [38, -84]], style: 'cashel' },
+  ],
+  nooks: [
+    { kind: 'limekiln', x: -76, z: 37, yaw: 1.4 }, { kind: 'roundtower', x: 93, z: -14, yaw: -1.4 }, { kind: 'haycocks', x: 58, z: -75, yaw: 0.3 }, { kind: 'stooks', x: 42, z: 104, yaw: 0.2, s: 0.9 },
+    { kind: 'hencoop', x: -67, z: 103, yaw: 0.8 }, { kind: 'potatoes', x: 76, z: 98, yaw: 0.2 }, { kind: 'cart', x: 29, z: 95, yaw: 0.5 },
+  ],
+  fields: [ // every field has its own crop, like a patchwork quilt
+    { kind: 'clover', x: -46, z: 62, r: 15, rz: 13 }, { kind: 'hay', pts: [[10, 25], [13, 15], [41, 11], [42, 22], [33, 43], [16, 62], [-1, 60], [2, 46]], along: 0.7 },
+    { kind: 'long', pts: [[-9, -4], [-36, 10], [-59, 16], [-57, -6], [-41, -26], [-24, -36]], soft: 3 }, { kind: 'stubble', pts: [[16, -8], [40, -14], [57, -18], [62, -34], [56, -52], [37, -58], [27, -46], [22, -28]], along: 0.25, soft: 1 },
+    { kind: 'corn', pts: [[52, 68], [58, 53], [72, 47], [76, 62], [66, 74]], clear: true }, { kind: 'daisy', x: -12, z: -60, r: 14, rz: 8, yaw: 0.4 }, { kind: 'thrift', x: -72, z: 76, r: 5, rz: 16 }, { kind: 'rushes', x: 54, z: 34, r: 4, rz: 13, yaw: -0.5 },
   ],
   houses: [
     { x: -58, z: 100, yaw: 1.1, w: 4.8, d: 9.5, smoke: true, tone: 'heather' }, { x: -44, z: 112, yaw: 1.5, w: 4.6, d: 8.5, smoke: true, tone: 'heather' },
@@ -278,23 +346,23 @@ const ceann = {
   ],
   rocks: [
     { x: 92, z: -40, rx: 24, rz: 70, n: 44, size: [0.4, 1.8] }, { x: -10, z: 10, rx: 70, rz: 90, n: 20, size: [0.2, 0.6] },
-    { x: -36, z: 60, r: 1.9 }, { x: 36, z: -34, r: 2.1, sy: 1 }, { x: 88, z: 2, r: 2.4, sy: 1.1 }, { x: 46, z: 74, r: 1.8 }, { x: 4, z: -66, r: 2.2, sy: 1.1 }, { x: 6.8, z: -67.5, r: 1.4 }, { x: 46, z: -102, r: 1.7 },
+    { x: -36, z: 60, r: 1.9 }, { x: 88, z: 2, r: 2.4, sy: 1.1 }, { x: 46, z: 74, r: 1.8 }, { x: 4, z: -66, r: 2.2, sy: 1.1 }, { x: 6.8, z: -67.5, r: 1.4 }, { x: 46, z: -102, r: 1.7 },
   ],
   shrubs: [
     { kind: 'heather', x: 92, z: -20, rx: 18, rz: 80, n: 74, scale: 1.15 }, { kind: 'gorse', x: 88, z: 10, rx: 16, rz: 80, n: 24 }, { kind: 'gorse', x: -80, z: 60, rx: 10, rz: 60, n: 20 }, { kind: 'heather', x: -76, z: 30, rx: 10, rz: 80, n: 34 },
-    { kind: 'heather', x: 40, z: 78, rx: 22, rz: 12, n: 18 }, { kind: 'gorse', x: 30, z: 98, rx: 14, rz: 10, n: 9 }, { kind: 'gorse', x: -34, z: -54, rx: 12, rz: 7, n: 9 }, { kind: 'heather', x: 5, z: -67, rx: 6, n: 9 },
-    { kind: 'heather', x: -36, z: 61, rx: 4, n: 5 }, { kind: 'heather', x: 36, z: -35, rx: 5, n: 7 }, { kind: 'gorse', x: 45, z: -103, rx: 5, n: 4 }, { kind: 'fern', x: 72, z: 50, rx: 14, rz: 40, n: 24 },
+    { kind: 'heather', x: 40, z: 78, rx: 22, rz: 12, n: 18 }, { kind: 'montbretia', x: -36, z: 92, rx: 8, rz: 5, n: 12 }, { kind: 'montbretia', x: 12, z: 4, rx: 5, rz: 3, n: 6 }, { kind: 'poppy', x: 62, z: 62, rx: 12, rz: 13, n: 16 }, { kind: 'thistle', x: -40, z: -14, rx: 14, n: 10 }, { kind: 'gorse', x: -34, z: -54, rx: 12, rz: 7, n: 9 }, { kind: 'heather', x: 5, z: -67, rx: 6, n: 9 },
+    { kind: 'fern', x: -36, z: 61, rx: 3, n: 5 }, { kind: 'gorse', x: 45, z: -103, rx: 5, n: 4 }, { kind: 'fern', x: 72, z: 50, rx: 14, rz: 40, n: 24 },
   ],
   keep: [[2, 8, 9], [-23, 50, 9], [4, 36, 9], [-2, -24, 9], [22, -34, 9], [29, -80, 9], [71, -5, 9], [14, 90, 9], [-30, 100, 8]],
   bounds: box(-94, 104, -142, 114),
-  sheep: [{ x: -44, z: 58, n: 32, r: 14 }, { x: 22, z: 32, n: 34, r: 14 }, { x: -34, z: -8, n: 34, r: 15 }, { x: 42, z: -34, n: 30, r: 13 }, { x: 88, z: 40, n: 10, r: 7 }, { x: -10, z: 82, n: 5, r: 4 }, { x: 14, z: -70, n: 3, r: 3 }, { x: 94, z: -22, n: 2, r: 2 }],
+  sheep: [{ x: -44, z: 58, n: 32, r: 14 }, { x: 22, z: 32, n: 34, r: 14 }, { x: -34, z: -8, n: 34, r: 15 }, { x: 42, z: -34, n: 30, r: 13 }, { x: 88, z: 40, n: 10, r: 7 }, { x: -10, z: 82, n: 5, r: 4 }, { x: 14, z: -70, n: 3, r: 3 }, { x: 95, z: -28, n: 2, r: 2 }],
   dog: [-22, 104],
   hares: [[54, 100], [2, -72], [-70, 30]],
-  life: { gulls: 16, crows: 5, larks: 2, swallows: 6, seeds: 36, puffins: 7, donkey: [60, 60], boat: [-150, -200], butterflies: 8, farmer: [-46, 98] },
+  life: { gulls: 16, crows: 5, larks: 2, swallows: 6, seeds: 36, puffins: 7, donkey: [80, 30], boat: [-150, -200], butterflies: 8, farmer: [-46, 98] },
 };
 
 const home = {
-  id: 'home', seed: 71, yaw: 0, moods: ['sunset', 'dusk'], flock: 80,
+  id: 'home', season: 'winter', seed: 71, yaw: 0, moods: ['frost', 'snowdusk'], flock: 80,
   coast: coastline([[-76, 420], [-84, 160], [-88, 90], [-80, 44], [-68, 14], [-74, -14], [-108, -28], [-142, -44], [-150, -78], [-116, -108], [-66, -124], [-30, -142], [30, -150], [80, -176], [130, -260], [150, -420]], 1),
   ground(x, z) {
     let h = 17 + (fbm(x * 0.011 + 21, z * 0.011, 3) - 0.5) * 7 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 0.9;
@@ -306,45 +374,52 @@ const home = {
   },
   heather: (x, z) => smooth(66, 96, x) * 0.9 + smooth(-62, -78, x) * 0.5,
   rivers: [{ width: 6.5, bank: 6, depth: 0.8, pts: [[200, -120], [140, -96], [104, -70], [84, -40], [74, -10], [60, 16], [54, 44], [62, 76], [50, 110], [58, 170], [40, 330]] }],
+  // everything leads home: the road between the fields, the lane to the byre, the bridge to the neighbour, the path to the church and the light
   paths: [
-    { pts: [[10, 126], [8, 90], [6, 62], [4, 38], [2, 14], [0, -10], [-6, -34], [-16, -56], [-22, -70]] },
-    { pts: [[4, 26], [-24, 24], [-54, 30], [-72, 44]], strength: 0.65 }, { pts: [[3, 20], [28, 18], [58, 22], [92, 34]], strength: 0.65 },
-    { pts: [[-6, -34], [20, -52], [36, -84], [30, -120]], strength: 0.45 },
+    { pts: [[16, 164], [10, 126], [8, 90], [6, 62], [4, 38], [2, 14], [0, -10], [-6, -34], [-16, -56], [-22, -70], [-23.4, -79]] },
+    { pts: [[4, 26], [-24, 24], [-46, 27], [-61, 28]], strength: 0.65 }, { pts: [[3, 20], [28, 18], [58, 22], [73, 24], [80, 18], [81, 9.5]], strength: 0.65 },
+    { pts: [[-6, -34], [8, -46], [22, -60], [31, -76], [31, -91], [33.5, -98], [38, -98]], strength: 0.55 },
+    { pts: [[-16, -56], [-30, -58], [-43, -61], [-45, -70]], strength: 0.7 }, { pts: [[-43, -61], [-50, -57], [-56, -52]], strength: 0.6 },
+    { pts: [[-13, -49], [-7, -60], [-4, -74], [4, -84], [5, -91]], strength: 0.55 }, { pts: [[-46, -64], [-64, -62], [-90, -68], [-118, -72]], kind: 'foot' },
   ],
-  dirt: [{ x: -26, z: -84, r: 12, s: 0.5 }, { x: 3, z: 22, r: 6, s: 0.5 }, { x: -48, z: -68, r: 6, s: 0.6 }],
+  dirt: [{ x: -26, z: -84, r: 12, s: 0.5 }, { x: 3, z: 22, r: 6, s: 0.5 }, { x: -46, z: -68, r: 6, s: 0.6 }, { x: 5, z: -91, r: 3.5, s: 0.6 }],
   bridges: [{ x: 59, z: 21.5, yaw: 0.12, len: 12, width: 4.4 }],
   walls: [
     { pts: [[-4, 32], [-22, 31], [-52, 37], [-60, 60], [-54, 86], [-30, 92], [-2, 88]] }, { pts: [[-2, 88], [-1, 72]] }, { pts: [[-3, 54], [-4, 32]] },
-    { pts: [[12, 88], [30, 92], [46, 84], [44, 60], [46, 32], [28, 28], [10, 30]] }, { pts: [[12, 88], [13, 74]] }, { pts: [[12, 56], [10, 30]] },
-    { pts: [[-7, 14], [-26, 16], [-52, 20], [-60, 2], [-54, -22], [-34, -28], [-14, -24]] }, { pts: [[-14, -24], [-11, -14]] }, { pts: [[-8, 2], [-7, 14]] },
-    { pts: [[10, 12], [28, 10], [50, 12], [62, -10], [58, -34], [36, -42], [10, -34]] }, { pts: [[10, 12], [8, 0]] }, { pts: [[6, -16], [8, -28], [10, -34]] },
-    { pts: [[14, -62], [22, -80], [16, -108]] },
+    { pts: [[12, 88], [30, 92], [46, 84], [44, 60], [46, 32], [28, 28], [10, 30]], style: 'round' }, { pts: [[12, 88], [13, 74]], style: 'round' }, { pts: [[12, 56], [10, 30]], style: 'round' },
+    { pts: [[-7, 14], [-26, 16], [-52, 20], [-60, 2], [-54, -22], [-34, -28], [-14, -24]], style: 'tumble' }, { pts: [[-14, -24], [-11, -14]], style: 'tumble' }, { pts: [[-8, 2], [-7, 14]], style: 'tumble' },
+    { pts: [[10, 12], [28, 10], [50, 12], [62, -10], [58, -34], [36, -42], [10, -34]], style: 'slab' }, { pts: [[10, 12], [8, 0]], style: 'slab' }, { pts: [[6, -16], [8, -28], [10, -34]], style: 'slab' },
+    { pts: [[14, -62], [22, -80], [16, -108]], style: 'neat' },
+  ],
+  nooks: [
+    { kind: 'byre', x: -67, z: 28, yaw: 1.57 }, { kind: 'church', x: 46, z: -98 }, { kind: 'snowman', x: -37, z: -53, yaw: 0.6 }, { kind: 'lighttree', x: 3, z: -62 },
+    { kind: 'hayrack', x: -40, z: 6, yaw: 0.4 }, { kind: 'pond', x: 49, z: -66, yaw: 0.3 },
+    { kind: 'lantern', x: -9.5, z: -33, yaw: 0.2 }, { kind: 'lantern', x: -19.5, z: -53, yaw: 0.1 }, { kind: 'lantern', x: -16.5, z: -73.5, yaw: 3 }, { kind: 'lantern', x: 29.5, z: -97, yaw: 0.3 }, { kind: 'lantern', x: 51, z: 17, yaw: 0.2 },
   ],
   houses: [
     { x: -50, z: -72, yaw: 0.35, w: 5, d: 10.5, smoke: true, tone: 'white' }, { x: -58, z: -48, yaw: 1.3, w: 4.6, d: 9, smoke: true, tone: 'stone' },
     { x: 0, z: -92, yaw: -0.4, w: 4.6, d: 9, smoke: true, tone: 'ochre' }, { x: 84, z: 6, yaw: 0.5, w: 4.4, d: 8, smoke: false, tone: 'stone' },
   ],
   lighthouse: [-122, -72],
-  goal: { type: 'pen', x: -24, z: -88, w: 30, d: 24, yaw: 0.06, gate: 7, side: 's', wall: 'wall' },
+  goal: { type: 'pen', x: -24, z: -88, w: 30, d: 24, yaw: 0.06, gate: 7, side: 's', wall: 'wall', style: 'neat' },
   stones: [{ x: -66, z: 74, n: 8, r: 6 }], dolmens: [{ x: 72, z: -64, yaw: 1, s: 1.2 }],
   solids: [[72, -66, 2.4], [-122, -72, 3]],
   trees: [
-    { type: 'ash', x: -36, z: -64, scale: 1.05 }, { type: 'thorn', x: 30, z: -58 }, { type: 'oak', x: 28, z: 52, scale: 1 }, { type: 'thorn', x: -30, z: 60 }, { type: 'thorn', x: 26, z: -14 },
-    { type: ['ash', 'thorn', 'birch'], x: 92, z: 74, rx: 20, rz: 40, n: 26 }, { type: ['ash', 'spruce'], x: 104, z: -30, rx: 16, rz: 44, n: 30 },
+    { type: 'ash', x: -36, z: -64, scale: 1.05 }, { type: 'spruce', x: 31, z: -55, scale: 1.1 }, { type: 'spruce', x: -62, z: -64, scale: 1.2 }, { type: 'spruce', x: -65, z: -60, scale: 0.9 }, { type: 'spruce', x: 60, z: -88, scale: 1.1 }, { type: 'spruce', x: 57, z: -106, scale: 1.3 }, { type: 'oak', x: 28, z: 52, scale: 1 }, { type: 'thorn', x: -30, z: 60 }, { type: 'thorn', x: 26, z: -14 },
+    { type: ['spruce', 'spruce', 'birch'], x: 92, z: 74, rx: 20, rz: 40, n: 26 }, { type: ['ash', 'spruce'], x: 104, z: -30, rx: 16, rz: 44, n: 30 },
   ],
   rocks: [{ x: 90, z: -50, rx: 24, rz: 60, n: 36, size: [0.4, 1.8] }, { x: -10, z: 10, rx: 70, rz: 90, n: 22, size: [0.2, 0.6] },
-    { x: 44, z: 20, r: 2, sy: 0.95 }, { x: 46.6, z: 21.5, r: 1.3 }, { x: -44, z: 24, r: 1.8 }, { x: 24, z: -46, r: 2.2, sy: 1.1 }],
+    { x: 24, z: -46, r: 2.2, sy: 1.1 }],
   shrubs: [
     { kind: 'gorse', x: -72, z: 20, rx: 9, rz: 60, n: 26 }, { kind: 'heather', x: -70, z: 0, rx: 10, rz: 70, n: 34 }, { kind: 'heather', x: 84, z: -20, rx: 18, rz: 70, n: 60, scale: 1.1 },
-    { kind: 'gorse', x: 74, z: 60, rx: 14, rz: 30, n: 14 }, { kind: 'gorse', x: 34, z: -100, rx: 12, n: 8 },
-    { kind: 'heather', x: 45, z: 21, rx: 6, n: 9 }, { kind: 'heather', x: -44, z: 25, rx: 5, n: 7 }, { kind: 'heather', x: 24, z: -47, rx: 6, n: 8 }, { kind: 'fern', x: 66, z: 40, rx: 14, rz: 50, n: 24 },
+    { kind: 'gorse', x: 74, z: 60, rx: 14, rz: 30, n: 14 }, { kind: 'gorse', x: 24, z: -46, rx: 5, n: 5 }, { kind: 'fern', x: 66, z: 40, rx: 14, rz: 50, n: 24 },
   ],
   keep: [[2, 20, 9], [-20, -62, 9], [-66, 74, 8], [-1, 63, 9], [12, 65, 9], [-10, -6, 9], [7, -8, 9]],
   bounds: box(-96, 96, -136, 108),
   sheep: [{ x: -28, z: 66, n: 24, r: 13 }, { x: 28, z: 66, n: 18, r: 11 }, { x: -34, z: -4, n: 18, r: 11 }, { x: 32, z: -14, n: 18, r: 11 }, { x: 70, z: 44, n: 2, r: 2 }],
   dog: [6, 104],
   hares: [[30, -110], [-20, 104]],
-  life: { gulls: 5, crows: 0, starlings: 420, swallows: 4, seeds: 36, boat: [-190, -60], butterflies: 0, farmer: [-12, -70], fox: [40, -96], donkey: [-34, 44] },
+  life: { gulls: 5, crows: 0, starlings: 420, boat: [-190, -60], butterflies: 0, farmer: [-12, -70], fox: [58, 96], donkey: [-34, 44] },
 };
 
 export const LEVELS = [meadow, cliffs, bridge, strand, ceann, home];

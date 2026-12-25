@@ -15,7 +15,7 @@ function stoneMaterials() {
           mat3(instanceMatrix)*
         #endif
         normal);`,
-      fPars: 'varying vec3 vWN;',
+      fPars: 'varying vec3 vWN;', snow: 1,
       fColor: /* glsl */ `
         vec3 q = vWPos;
         float a = texture2D(uNoise, q.xz*0.11 + q.y*0.13).r, b = texture2D(uNoise, vec2(q.x+q.z, q.y*1.7)*0.21).g, c = texture2D(uNoise, q.xz*0.5 + q.y*0.4).b;
@@ -29,7 +29,7 @@ function stoneMaterials() {
     wall: patch(new THREE.MeshLambertMaterial({ color: '#ffffff' }), 'wallstone', {
       vPars: 'varying vec3 vWN;',
       vEnd: 'vWN = normalize(mat3(instanceMatrix)*normal);',
-      fPars: 'varying vec3 vWN;',
+      fPars: 'varying vec3 vWN;', snow: 1,
       fColor: /* glsl */ `
         vec3 q = vWPos;
         float a = texture2D(uNoise, q.xz*0.16 + q.y*0.3).g, c = texture2D(uNoise, q.xz*0.7 + q.y*0.9).b;
@@ -93,28 +93,45 @@ function wallStone() {
 
 const TONES = ['#8f9189', '#7b7d77', '#a19d8e', '#6d706c', '#96907f'].map((h) => rgb(h));
 
-/** Matrices for a dry stone wall along a polyline. */
-export function wallStones(pts, heightAt, rng, { h = 0.95, w = 0.62, cope = true } = {}, ms = [], cols = []) {
+/** Every townland builds its walls differently. */
+export const WALLS = {
+  dry: { h: 0.95, w: 0.62 },
+  tumble: { h: 0.72, w: 0.8, cope: false, wild: 1.9, dips: 0.75 },      // half fallen, stones lying about
+  slab: { h: 1.15, w: 0.3, rows: 1, step: 0.42, cope: false, wild: 0.8, tint: '#b4b4ac' }, // single upright stones, light shines through
+  round: { h: 0.85, w: 0.78, rows: 2, step: 0.62, cope: false, wild: 1.5, tint: '#a59c88' }, // field boulders
+  neat: { h: 1.1, w: 0.56, cope: 'flat', wild: 0.35, tint: '#e6e2d6' },  // whitewashed at the farm
+  cashel: { h: 1.3, w: 1.0, rows: 4, cope: false, wild: 0.8, dips: 0.35, tint: '#9a9a90' }, // ring forts: thick and very old
+  bank: { h: 0.5, w: 1.0, rows: 2, step: 0.6, cope: false, wild: 1.6 },
+};
+
+/** Matrices for a stone wall along a polyline. */
+export function wallStones(pts, heightAt, rng, { h = 0.95, w = 0.62, cope = true, rows = 3, step = 0.5, wild = 1, dips = 0, tint } = {}, ms = [], cols = []) {
   let acc = 0, next = 0;
+  const tone = tint ? rgb(tint).map((v) => v / 0.32) : [1, 1, 1], put = (s) => cols.push(rng.pick(TONES).map((v, i) => v * s * tone[i]));
+  const q1 = 0.16 * wild;
   for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], l = Math.hypot(bx - ax, bz - az), yaw = Math.atan2(-(bz - az), bx - ax);
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], l = Math.hypot(bx - ax, bz - az), yaw = Math.atan2(-(bz - az), bx - ax), nx = Math.sin(yaw), nz = Math.cos(yaw);
     while (next < acc + l) {
       const t = (next - acc) / l, x = lerp(ax, bx, t), z = lerp(az, bz, t), y = heightAt(x, z);
-      const hh = h * (0.9 + 0.25 * noise2(next * 0.13, ax * 0.1));
-      for (let k = 0; k < 3; k++) {
-        const q = rng.range(-0.16, 0.16), taper = 1 - k * 0.12;
-        const ch = hh / 3;
-        ms.push(trs(x + Math.cos(yaw) * (q + (k % 2) * 0.24), y + ch * (k + 0.42), z - Math.sin(yaw) * (q + (k % 2) * 0.24),
-          rng.range(-0.14, 0.14) + (rng() < 0.5 ? Math.PI : 0), yaw + rng.range(-0.18, 0.18), rng.range(-0.16, 0.16), rng.range(0.5, 0.78), ch * rng.range(1.05, 1.5), w * taper * rng.range(0.95, 1.12)));
-        const c = rng.pick(TONES), s = rng.range(0.62, 1.12) * (0.66 + k * 0.15);
-        cols.push(c.map((v) => v * s));
+      const fallen = dips * Math.max(0, noise2(next * 0.16 + ax, 7.7) - 0.45) * 2.2;
+      const hh = h * (0.9 + 0.25 * noise2(next * 0.13, ax * 0.1)) * Math.max(0.25, 1 - fallen), ch = h / rows, n = Math.max(1, Math.round((hh / h) * rows));
+      for (let k = 0; k < n; k++) {
+        const q = rng.range(-0.16, 0.16), taper = 1 - k * 0.36 / rows, o = q + (k % 2) * step * 0.48;
+        ms.push(trs(x + Math.cos(yaw) * o, y + ch * (k + 0.42), z - Math.sin(yaw) * o,
+          rng.range(-0.14, 0.14) * wild + (rng() < 0.5 ? Math.PI : 0), yaw + rng.range(-0.18, 0.18) * wild, rng.range(-q1, q1), step * rng.range(1, 1.56) * (rows === 1 ? 0.95 : 1), ch * rng.range(1.05, rows === 1 ? 1.2 : 1.5), w * taper * rng.range(0.95, 1.12)));
+        put(rng.range(0.62, 1.12) * (rows === 1 ? 0.95 : 0.66 + (k * 0.45) / rows));
       }
-      if (cope) for (const o of [0, 0.25]) { // upright copes leaning on each other
+      if (fallen > 0.25 && rng() < 0.75) { // what has come down lies at the foot
+        const d = rng.sign() * rng.range(0.7, 1.5), s = rng.range(0.28, 0.5), u = x + nx * d, v = z + nz * d;
+        ms.push(trs(u, heightAt(u, v) + s * 0.2, v, rng() * TAU, rng() * TAU, rng() * TAU, s, s * 0.7, s * 0.8));
+        put(rng.range(0.7, 1));
+      }
+      if (cope === 'flat') { ms.push(trs(x, y + hh + 0.05, z, 0, yaw, 0, step * 1.25, 0.16, w * 1.25)); put(1.15); }
+      else if (cope) for (const o of [0, 0.25]) { // upright copes leaning on each other
         ms.push(trs(x + Math.cos(yaw) * o, y + hh + 0.08, z - Math.sin(yaw) * o, rng.range(-0.08, 0.08), yaw, 0.3 + rng.range(-0.34, 0.34), rng.range(0.16, 0.3), rng.range(0.26, 0.5), w * rng.range(0.72, 0.95)));
-        const c = rng.pick(TONES), s = rng.range(0.95, 1.2);
-        cols.push(c.map((v) => v * s));
+        put(rng.range(0.95, 1.2));
       }
-      next += 0.5;
+      next += step;
     }
     acc += l;
   }
@@ -164,7 +181,7 @@ export class Stones {
       m.castShadow = m.receiveShadow = true;
       this.group.add(m);
     }
-    for (const w of land.walls) if (w.kind === 'wall') this.group.add(wallMesh(wallStones(w.pts, (x, z) => land.height(x, z), rng)));
+    for (const w of land.walls) if (w.kind === 'wall') this.group.add(wallMesh(wallStones(w.pts, (x, z) => land.height(x, z), rng, { ...WALLS[w.style || 'dry'], ...(w.h ? { h: w.h } : {}) })));
   }
 }
 export { stoneMaterials };

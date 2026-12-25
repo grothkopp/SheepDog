@@ -5,12 +5,13 @@ import { patch } from '../gfx/globals.js';
 import { glsl } from '../gfx/geo.js';
 import { makeBrushTexture } from '../gfx/textures.js';
 import { makeRng } from '../core.js';
-import { SIZE, HALF, DIRT_N } from './land.js';
+import { SIZE, HALF, DIRT_N, PAINT_N } from './land.js';
+import { SEASONS } from '../levels/seasons.js';
 
 const TRAIL_N = 512, TRAIL_SIZE = 300;
 
 const GROUND = /* glsl */ `
-uniform sampler2D tCover; uniform sampler2D tBrush; uniform sampler2D tDirt; uniform sampler2D tTrail; uniform vec3 uHero;
+uniform sampler2D tCover; uniform sampler2D tBrush; uniform sampler2D tDirt; uniform sampler2D tTrail; uniform sampler2D tPaint; uniform vec3 uHero; uniform vec3 uGrass[4];
 const float LAND = ${SIZE.toFixed(1)};
 vec4 coverAt(vec2 p){
   vec4 c = textureLod(tCover, p/LAND + 0.5, 0.0);
@@ -25,15 +26,25 @@ vec3 meadow(vec2 p, vec4 c){
   float n = textureLod(uNoise, p*0.0052, 0.0).r;
   float n2 = textureLod(uNoise, p*0.021 + 0.3, 0.0).g;
   float n3 = textureLod(uNoise, p*0.083, 0.0).b;
-  vec3 g = mix(${glsl('#2f5c16')}, ${glsl('#5b8420')}, smoothstep(0.28, 0.72, n*0.5 + n2*0.5));
-  g = mix(g, ${glsl('#82962c')}, smoothstep(0.52, 0.82, n2*0.6 + n3*0.4)*0.42);
-  g = mix(g, ${glsl('#1f4a1c')}, smoothstep(0.52, 0.85, 1.0-n3*0.6-n*0.4)*0.75);
+  vec3 g = mix(uGrass[0], uGrass[1], smoothstep(0.28, 0.72, n*0.5 + n2*0.5));
+  g = mix(g, uGrass[2], smoothstep(0.52, 0.82, n2*0.6 + n3*0.4)*0.42);
+  g = mix(g, uGrass[3], smoothstep(0.52, 0.85, 1.0-n3*0.6-n*0.4)*0.75);
   // moorland: bronze and moss, with the heather bloom only in drifts
   vec3 moor = mix(${glsl('#5d6a2c')}, ${glsl('#75572f')}, smoothstep(0.35, 0.65, n3));
   moor = mix(moor, ${glsl('#8a4f86')}, smoothstep(0.52, 0.72, n2*0.55 + n3*0.45)*0.6);
   g = mix(g, moor, c.g*0.72);
+  // what grows where: wet hollows, dry knolls, hay, flower carpets, fallen leaves
+  vec4 pt = textureLod(tPaint, p/LAND + 0.5, 0.0);
+  vec3 pc = pt.rgb/max(pt.a, 0.004);
+  g = mix(g, pc*pc*(0.78 + 0.44*n3), pt.a); // stored as roots, so dark tones keep their steps
   g *= 1.0 + 0.42*smoothstep(4.2, 0.4, length(p - uHero.xz))*step(-100.0, uHero.y); // a touch of light around the dark dog
   return g;
+}
+/** Snow lies deep in the hollows and lee, thin where the wind sweeps, and is trodden away. */
+float snowCover(vec2 p, float dirt, float tr){
+  if (uSnow < 0.01) return 0.0;
+  float a = textureLod(uNoise, p*0.0085 + 0.4, 0.0).r, b = textureLod(uNoise, p*0.047, 0.0).g;
+  return uSnow*clamp(smoothstep(0.16, 0.44, a*0.62 + b*0.38) - dirt*0.62 - tr*0.55, 0.0, 1.0);
 }
 `;
 
@@ -64,7 +75,14 @@ export class Ground {
     const dirt = new THREE.DataTexture(land.near(), DIRT_N, DIRT_N, THREE.RGBAFormat);
     dirt.minFilter = dirt.magFilter = THREE.LinearFilter;
     dirt.needsUpdate = true;
+    const paint = new THREE.DataTexture(land.P, PAINT_N, PAINT_N, THREE.RGBAFormat);
+    paint.minFilter = paint.magFilter = THREE.LinearFilter;
+    paint.needsUpdate = true;
+    const bloom = new THREE.DataTexture(land.F, SIZE, SIZE, THREE.RGBAFormat); // one kind of flower per cell, never mixed
+    bloom.needsUpdate = true;
+    const year = SEASONS[land.level.season || 'summer'];
     this.uniforms = {
+      tPaint: { value: paint }, tBloom: { value: bloom }, uGrass: { value: year.grass.map((h) => new THREE.Color(h)) },
       tDirt: { value: dirt }, tCover: { value: cover }, tBrush: { value: brush }, tTrail: { value: this.trailTex },
       tHeight: { value: halfTexture(land.H, SIZE) }, tWater: { value: halfTexture(land.W, SIZE) },
       uDew: { value: 0 },
@@ -108,11 +126,11 @@ export class Ground {
         vec3 col = meadow(p + vec2(b2, b1)*7.0, c);
         col *= 1.0 + b1*0.55 + b2*0.5 + b3*0.30;
         // worn earth
-        vec3 earth = mix(${glsl('#6a5c36')}, ${glsl('#8f8350')}, b2+0.5) * (1.0 + b3*0.5);
+        vec3 earth = mix(${glsl('#6f6242')}, ${glsl('#a89a6e')}, clamp(b2 + b1*0.6 + 0.5, 0.0, 1.0)) * (1.0 + b3*0.7);
         float dr = texture2D(tDirt, (p + vec2(b2, b3)*0.55)/LAND + 0.5).r;
         float shade = texture2D(tDirt, (p + vec2(b3, b2)*0.35)/LAND + 0.5).g;
         float dirt = smoothstep(0.16, 0.75, dr + b2*0.34*dr + b3*0.4*dr);
-        col = mix(col, earth, dirt*0.58);
+        col = mix(col, earth*(1.0 - uWet*0.2), dirt*0.76);
         // sand and shingle, dark and shiny when wet
         float wy = textureLod(tWater, p/LAND + 0.5, 0.0).r;
         float above = vWPos.y - wy;
@@ -144,6 +162,17 @@ export class Ground {
         col *= 1.0 - tr*(0.10 + 0.10*uDew);
         col *= 1.0 + gustAt(p)*0.10*(1.0-steep)*(1.0-dirt) - uWet*0.12;
         col *= mix(vec3(1.0), vec3(0.42, 0.50, 0.46), shade); // things stand in the grass, not on it
+        if (uSnow > 0.01) {
+          float dn = textureLod(uNoise, p*0.031 + 0.2, 0.0).r, fine = textureLod(uNoise, p*0.19, 0.0).b;
+          float sn = snowCover(p + vec2(b1, b2)*3.0, dirt, tr) * smoothstep(0.95, 0.75, steep) * smoothstep(0.10, 0.45, above + b2*0.3);
+          sn = smoothstep(0.06, 0.70, sn + b2*0.6 + b3*0.45 + (fine - 0.5)*0.35);
+          // wind has combed it into long low drifts, warm on top and blue between them
+          float comb = textureLod(uNoise, vec2(dot(p, vec2(0.8, 0.6))*0.012, dot(p, vec2(-0.6, 0.8))*0.075), 0.0).g;
+          vec3 snow = mix(${glsl('#a9bfd8')}, ${glsl('#f6f5f0')}, clamp(smoothstep(0.25, 0.75, comb*0.6 + dn*0.4) + b1*0.7 + b3*0.35, 0.0, 1.0));
+          snow *= mix(vec3(1.0), vec3(0.58, 0.68, 0.86), max(shade*0.7, tr*0.6)); // blue in the footprints
+          snow += step(0.985, fract(sin(dot(floor(p*9.0), vec2(12.99, 78.23)))*43758.5))*0.5*step(0.75, fine + b3)*uSunCol; // glitter
+          col = mix(col, snow, sn*0.94);
+        }
         diffuseColor.rgb = col;`,
     });
     // one set of vertices, drawn in tiles so that whatever lies behind the camera costs nothing
@@ -203,8 +232,9 @@ export class Ground {
         vBegin: /* glsl */ `
           vec4 cv = coverAt(gP);
           float edge = smoothstep(0.5, 0.36, length(gP - uFocus.xz)/uPatch.x);
-          float len = cv.a * smoothstep(0.05, 0.4, cv.a - aOff.z*0.42) * edge;
           float tr = trailAt(gP);
+          float sn = snowCover(gP, 0.0, tr*0.6);
+          float len = cv.a * smoothstep(0.05, 0.4, cv.a - aOff.z*0.42) * edge * (1.0 - 0.75*sn*step(0.16, aOff.w));
           float sz = uPatch.y*(0.55 + 0.8*aOff.w)*len;
           float ca = cos(aOff.z*40.0), sa = sin(aOff.z*40.0);
           transformed = position; transformed.xz = mat2(ca,-sa,sa,ca)*transformed.xz;
@@ -218,6 +248,7 @@ export class Ground {
           vCol = gc*(0.95 + 0.28*aOff.w + 0.22*g01);
           vCol *= 1.0 - 0.45*textureLod(tDirt, gP/LAND + 0.5, 0.0).g;
           vCol = mix(vCol, ${glsl('#c5dcb8')}, uDew*0.20*(1.0-tr)*aTip);
+          vCol = mix(vCol, ${glsl('#dfe7ef')}, sn*0.45*aTip);
           vTip = aTip;`,
         fPars: 'varying vec3 vCol; varying float vTip;',
         fColor: 'diffuseColor.rgb = vCol*mix(0.82, 1.42, vTip);',
@@ -231,38 +262,49 @@ export class Ground {
     };
     const q = [0.45, 0.8, 1.2][quality];
     this.grass = [layer(Math.floor(15000 * q), 58, 0.62, 1), layer(Math.floor(15000 * q), 132, 0.85, 2)];
-    this.#flowers(Math.floor(4200 * q));
+    this.#flowers(Math.floor(8000 * q));
   }
 
+  /** Little groups of blossoms, or leaves lying in the grass. Kind and number come from the bloom map. */
   #flowers(count) {
-    const g = new THREE.InstancedBufferGeometry();
-    // small six-sided blossom, tilted a little
-    const pos = [0, 0, 0], idx = [];
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; pos.push(Math.cos(a), 0, Math.sin(a)); idx.push(0, ((i + 1) % 6) + 1, i + 1); }
+    const g = new THREE.InstancedBufferGeometry(), r = makeRng(4);
+    const pos = [], off = [], idx = [];
+    for (let k = 0; k < 3; k++) { // three six-sided blossoms, tilted a little
+      const a = k * 2.1 + 0.4, d = k ? 0.34 + 0.12 * k : 0, o = pos.length / 3;
+      for (let i = 0; i < 6; i++) { const q = (i / 6) * 6.283; pos.push(Math.cos(q), 0, Math.sin(q)); off.push(Math.cos(a) * d, k, Math.sin(a) * d); }
+      for (let i = 1; i < 5; i++) idx.push(o, o + i + 1, o + i);
+    }
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setAttribute('aAt', new THREE.Float32BufferAttribute(off, 3));
     g.setIndex(idx);
-    const r = makeRng(4), off = new Float32Array(count * 4).map(() => r());
-    g.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 4));
+    g.setAttribute('aOff', new THREE.InstancedBufferAttribute(new Float32Array(count * 4).map(() => r()), 4));
     g.instanceCount = count;
     const m = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 'flowers', {
       uniforms: this.uniforms,
-      vPars: /* glsl */ `attribute vec4 aOff; varying vec3 vCol; varying float vMid; uniform sampler2D tHeight;
+      vPars: /* glsl */ `attribute vec4 aOff; attribute vec3 aAt; varying vec3 vCol; varying vec3 vMid; uniform sampler2D tHeight; uniform sampler2D tBloom;
         ${GROUND}`,
       vBegin: /* glsl */ `
         vec2 gP = uFocus.xz + (fract(aOff.xy - uFocus.xz/84.0 + 0.5) - 0.5)*84.0;
         vec4 cv = coverAt(gP);
-        float kind = textureLod(uNoise, gP*0.019 + 0.6, 0.0).r;
-        float drift = textureLod(uNoise, gP*0.035 + 0.1, 0.0).b;
-        float on = step(0.60 - aOff.z*0.10, drift) * step(0.25, cv.a) * smoothstep(0.5, 0.4, length(gP-uFocus.xz)/84.0) * (1.0 - step(0.3, cv.g));
-        float s = on*(0.05 + 0.05*aOff.w)*(0.8 + uFocus.w*0.012);
-        vec2 sw = swayAt(gP, aOff.w*6.0)*0.16;
-        transformed = position*s; transformed.y += position.x*s*0.5;
-        transformed += vec3(gP.x + sw.x, textureLod(tHeight, gP/LAND+0.5, 0.0).r + 0.20 + 0.16*aOff.w, gP.y + sw.y);
-        vCol = kind < 0.44 ? ${glsl('#fbfaf2')} : (kind < 0.60 ? ${glsl('#ffd93b')} : ${glsl('#e3a6d6')});
-        vMid = length(position.xz);`,
-      fPars: 'varying vec3 vCol; varying float vMid;',
-      fColor: `diffuseColor.rgb = mix(${glsl('#f2c230')}, vCol, smoothstep(0.25, 0.4, vMid));`,
+        vec2 wob = textureLod(uNoise, gP*0.06, 0.0).rg - 0.5;
+        vec4 bl = textureLod(tBloom, (gP + wob*7.0)/LAND + 0.5, 0.0);
+        float flat_ = step(0.502, bl.a), share = (bl.a - flat_*0.502)*2.0;
+        float drift = textureLod(uNoise, gP*0.075 + 0.1, 0.0).b;
+        float on = step(aOff.z, share*smoothstep(0.30 - share*0.3, 0.62 - share*0.4, drift)) * step(0.12, cv.a + flat_) * smoothstep(0.5, 0.4, length(gP-uFocus.xz)/84.0) * (1.0 - step(0.3, cv.g)) * step(cv.b, 0.3);
+        on *= step(aAt.y, 0.5 + share*3.0); // thin places have single flowers
+        float s = on*(0.05 + 0.045*aOff.w)*(0.8 + uFocus.w*0.012)*(1.0 + flat_*0.55);
+        vec2 sw = swayAt(gP, aOff.w*6.0)*0.16*(1.0 - flat_);
+        float ca = cos(aOff.w*40.0), sa = sin(aOff.w*40.0);
+        transformed = position*s; transformed.z *= 1.0 - flat_*0.45; transformed.y += position.x*s*(0.5 - flat_*0.3);
+        transformed.xz += aAt.xz*step(0.001, on)*1.3; transformed.xz = mat2(ca,-sa,sa,ca)*transformed.xz;
+        transformed += vec3(gP.x + sw.x, textureLod(tHeight, gP/LAND+0.5, 0.0).r + mix(0.20 + 0.16*fract(aOff.w*7.0 + aAt.y*0.4), 0.05, flat_), gP.y + sw.y);
+        float hue = fract(aOff.w*13.0 + aAt.y*0.37);
+        vCol = bl.rgb*bl.rgb*mix(1.0, 0.72 + 0.5*hue, 0.35 + flat_*0.65);
+        vCol = mix(vCol, vCol.rrg*vec3(1.0, 0.62, 0.3), flat_*step(0.72, hue));
+        vMid = vec3(position.xz, flat_);`,
+      fPars: 'varying vec3 vCol; varying vec3 vMid;',
+      fColor: `diffuseColor.rgb = mix(${glsl('#f2c230')}, vCol, max(vMid.z, smoothstep(0.25, 0.4, length(vMid.xy))));`,
       fNormal: 'normal = normalize(vNormal);',
     });
     const mesh = new THREE.Mesh(g, m);

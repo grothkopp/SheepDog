@@ -5,6 +5,7 @@ import { patch } from '../gfx/globals.js';
 import { Builder, rgb, instanced, trs, norm } from '../gfx/geo.js';
 import { makeFoliageTexture } from '../gfx/textures.js';
 import { makeRng, TAU, lerp } from '../core.js';
+import { SEASONS } from '../levels/seasons.js';
 
 const CARD_VPARS = 'attribute vec4 aCard; varying float vShade; uniform float uLean;';
 const CARD_BEGIN = /* glsl */ `
@@ -51,15 +52,16 @@ const HERO_FADE = heroFade(2, 6.5), LOW_FADE = heroFade(0.4, 1.3); // low bushes
 const KEEP_ALPHA = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 
 let mats;
-function materials() {
-  if (mats) return mats;
-  const card = (kind, key, extra) => {
-    const map = makeFoliageTexture(kind), low = kind === 'gorse' || kind === 'heather';
+const cards = new Map();
+function materials(year) {
+  const card = (kind, key, extra, look) => {
+    if (cards.has(key)) return cards.get(key);
+    const map = makeFoliageTexture(kind, look), low = kind === 'gorse' || kind === 'heather' || kind === 'hedge';
     const m = patch(new THREE.MeshLambertMaterial({ map, alphaTest: 0.42, alphaToCoverage: true, ...KEEP_ALPHA, vertexColors: true, side: THREE.DoubleSide }), key, {
       vPars: CARD_VPARS, vBegin: CARD_BEGIN, vProject: CARD_PROJECT,
       fPars: 'varying float vShade; uniform vec3 uHero;',
       fColor: (low ? LOW_FADE : HERO_FADE) + (extra || ''),
-      fNormal: 'normal = normalize(vNormal);',
+      fNormal: 'normal = normalize(vNormal);', snow: kind === 'twig' ? 0.5 : 0.85,
     });
     m.defines = { WRAP: '0.45' };
     if (low) m.defines.UPRIGHT = '';
@@ -67,14 +69,15 @@ function materials() {
       vPars: CARD_VPARS, vBegin: CARD_BEGIN, vProject: CARD_PROJECT,
     });
     if (m.defines.UPRIGHT === '') d.defines = { UPRIGHT: '' };
-    return { m, d };
+    const made = { m, d };
+    cards.set(key, made);
+    return made;
   };
   const leafy = 'diffuseColor.rgb *= 0.86 + 0.28*vShade;';
-  mats = {
+  mats ||= {
     leaf: card('leaf', 'card-leaf', leafy),
     needle: card('needle', 'card-needle', leafy),
-    gorse: card('gorse', 'card-gorse', 'diffuseColor.rgb *= 0.92;'),
-    heather: card('heather', 'card-heather', 'diffuseColor.rgb *= 0.98;'),
+    twig: card('twig', 'card-twig', leafy),
     wood: patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'wood', {
       vBegin: /* glsl */ `
         #ifdef USE_INSTANCING
@@ -86,7 +89,7 @@ function materials() {
       fPars: 'uniform vec3 uHero;',
       fColor: `${HERO_FADE}
         float bk = texture2D(uNoise, vec2(atan(vWPos.x, vWPos.z)*3.0 + vWPos.x*0.7, vWPos.y*0.16 + vWPos.z*0.3)).b;
-        diffuseColor.rgb *= 0.62 + 0.75*bk;`,
+        diffuseColor.rgb *= 0.62 + 0.75*bk;`, snow: 0.9,
     }),
     frond: patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'frond', {
       vPars: 'attribute float aTip;',
@@ -94,10 +97,15 @@ function materials() {
         vec4 wp0 = instanceMatrix*vec4(position,1.0);
         vec2 sw = swayAt(wp0.xz, position.x*5.0);
         transformed.xz += sw*aTip*aTip*0.34;`,
-      fNormal: 'normal = normalize(vNormal);',
+      fNormal: 'normal = normalize(vNormal);', snow: 0.45,
     }),
   };
-  return mats;
+  return {
+    ...mats,
+    gorse: card('gorse', `card-gorse${year.gorse}`, 'diffuseColor.rgb *= 0.92;', year.gorse),
+    heather: card('heather', `card-heather-${year.heather}`, 'diffuseColor.rgb *= 0.98;', year.heather),
+    hedge: card('hedge', `card-hedge-${year.hedge}`, leafy, year.hedge),
+  };
 }
 
 /** Adds one crown blob of leaf cards. */
@@ -118,9 +126,9 @@ function blob(b, rng, [cx, cy, cz], [rx, ry, rz], n, size, col, crown, shadeLow 
   }
 }
 
-function makeTree(type, seed) {
+function makeTree(type, seed, fruit) {
   const rng = makeRng(seed), wood = new Builder(), leaf = new Builder({ uv: 2, aCard: 4 });
-  const bark = rgb({ oak: '#5c5446', ash: '#6f675a', thorn: '#5a4d42', spruce: '#54402f', birch: '#c9c6ba' }[type]);
+  const bark = rgb({ oak: '#5c5446', ash: '#6f675a', thorn: '#5a4d42', spruce: '#54402f', birch: '#c9c6ba', rowan: '#77706a', beech: '#8b8a84', apple: '#66584a' }[type]);
   const dark = bark.map((v) => v * 0.55);
   const branch = (from, to, r0, r1, sides = 6) => {
     const pts = [];
@@ -139,8 +147,8 @@ function makeTree(type, seed) {
     wood.tube(pts, 9, (t) => (type === 'birch' && rng() < 0.35 ? dark : t < 0.12 ? dark : bark));
     return [bend, h - 0.25, 0];
   };
-  if (type === 'oak') {
-    const col = rgb('#5b9022'), top = trunk(2.9, 0.62, 0.25, 2.1), crown = [0.2, 5.4, 0];
+  if (type === 'oak' || type === 'beech') {
+    const col = [1, 1, 1], top = trunk(2.9, 0.62, 0.25, 2.1), crown = [0.2, 5.4, 0];
     for (let i = 0; i < 6; i++) { // roots
       const a = (i / 6) * TAU + rng() * 0.6, l = rng.range(1.2, 2);
       wood.tube([[Math.cos(a) * 0.4, 0.55, Math.sin(a) * 0.4, 0.28], [Math.cos(a) * l * 0.6, 0.16, Math.sin(a) * l * 0.6, 0.18], [Math.cos(a) * l, -0.12, Math.sin(a) * l, 0.06]], 5, bark);
@@ -154,24 +162,24 @@ function makeTree(type, seed) {
     }
     blob(leaf, rng, [0.2, 6.5, 0], [2.1, 1.35, 2.1], 30, 1.6, col, crown, 0.7);
     blob(leaf, rng, [0.3, 5.2, 0], [2.3, 1.2, 2.3], 14, 2.1, col.map((v) => v * 0.55), crown);
-  } else if (type === 'ash') {
-    const col = rgb('#69a02a'), top = trunk(2.6, 0.32, 0.15), crown = [0, 4.6, 0];
+  } else if (type === 'ash' || type === 'rowan' || type === 'apple') {
+    const col = [1, 1, 1], low = type === 'apple' ? 0.62 : type === 'rowan' ? 0.8 : 1, top = trunk(2.6 * low, 0.32 * low, 0.15), crown = [0, 4.6 * low, 0];
     for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * TAU + rng.range(-0.4, 0.4), c = [Math.cos(a) * 1.25, rng.range(3.3, 4.6), Math.sin(a) * 1.25], r = rng.range(1.0, 1.35);
+      const a = (i / 5) * TAU + rng.range(-0.4, 0.4), c = [Math.cos(a) * 1.25, rng.range(3.3, 4.6) * low, Math.sin(a) * 1.25], r = rng.range(1.0, 1.35) * (low < 1 ? 0.85 : 1);
       branch(top, c, 0.16, 0.05, 5);
       blob(leaf, rng, c, [r, r * 0.9, r], 11, 1.35, col, crown);
     }
-    blob(leaf, rng, [0.1, 5.7, 0], [1.35, 1.3, 1.35], 19, 1.35, col, crown, 0.7);
+    blob(leaf, rng, [0.1, 5.7 * low, 0], [1.35, 1.3 * low, 1.35], 19, 1.35, col, crown, 0.7);
   } else if (type === 'thorn') {
     // hawthorn, combed eastwards by the Atlantic wind
-    const col = rgb('#5f8a2a'), top = trunk(1.7, 0.2, 0.75), crown = [1.7, 2.2, 0];
+    const col = [1, 1, 1], top = trunk(1.7, 0.2, 0.75), crown = [1.7, 2.2, 0];
     for (let i = 0; i < 5; i++) {
       const t = i / 4, c = [0.55 + t * 2.3, 2.35 + t * 0.55 + rng.range(-0.15, 0.2), rng.range(-0.75, 0.75)], r = lerp(0.8, 1.02, Math.sin(t * Math.PI)) * (t > 0.8 ? 0.75 : 1);
       branch(top, c, 0.12, 0.04, 5);
       blob(leaf, rng, c, [r * 1.25, r * 0.6, r], 14, 0.98, col, crown, 0.45);
     }
   } else if (type === 'birch') {
-    const col = rgb('#7fa53c'), top = trunk(4.4, 0.17, 0.2, 1.4), crown = [0.2, 4.6, 0];
+    const col = [1, 1, 1], top = trunk(4.4, 0.17, 0.2, 1.4), crown = [0.2, 4.6, 0];
     for (let i = 0; i < 6; i++) {
       const a = i * 2.4, c = [Math.cos(a) * 0.85 + 0.2, 2.9 + i * 0.55, Math.sin(a) * 0.85];
       branch([0.1, c[1] - 0.5, 0], c, 0.07, 0.03, 4);
@@ -179,7 +187,7 @@ function makeTree(type, seed) {
     }
     void top;
   } else {
-    const col = rgb('#3f7336');
+    const col = [1, 1, 1];
     trunk(6.6, 0.24, 0, 1.4);
     for (let i = 0; i < 8; i++) {
       const t = i / 7, y = 1.5 + t * 5.3, r = lerp(1.75, 0.25, t ** 0.9);
@@ -193,6 +201,11 @@ function makeTree(type, seed) {
         leaf.quad(...v);
       }
     }
+  }
+  if (fruit) for (let i = 0; i < (type === 'rowan' ? 46 : 26); i++) {
+    const a = i * 2.4, u = rng.range(-0.3, 0.9), q = Math.sqrt(1 - u * u), k = type === 'rowan' ? [0.1, 3.9, 2.3, 1.7] : [0.1, 3.0, 2.3, 1.3], c = rgb(fruit), r = type === 'rowan' ? 0.16 : 0.12;
+    const p = [k[0] + Math.cos(a) * q * k[2], k[1] + u * k[3], Math.sin(a) * q * k[2]];
+    wood.tube([[p[0], p[1] - r, p[2], 0.02], [p[0], p[1], p[2], r], [p[0], p[1] + r, p[2], 0.02]], 5, c);
   }
   return { wood: wood.build(), leaf: leaf.build() };
 }
@@ -232,6 +245,44 @@ function makeRosette({ n, len, width, droop, stiff, from, to, seed }) {
   return b.build();
 }
 
+/** Flowers and other small plants big enough to have a shape of their own. */
+const BLOOMS = {
+  foxglove: { n: 3, h: 1.35, stem: '#5a7a34', leaf: 7, leafCol: '#5c8038', tops: 9, along: 0.55, r: 0.085, col: ['#c04a94', '#d978b4', '#e8a8cc'] },
+  daffodil: { n: 7, h: 0.5, stem: '#5a8a2c', leaf: 9, leafCol: '#5f9434', tops: 1, r: 0.1, col: ['#ffd91c', '#ffec70'] },
+  iris: { n: 5, h: 0.95, stem: '#4c7a34', leaf: 14, leafCol: '#4f8038', tops: 2, along: 0.12, r: 0.12, col: ['#f4c81c', '#ffe04a'] },
+  thistle: { n: 4, h: 0.95, stem: '#6a7c54', leaf: 8, leafCol: '#74886a', tops: 1, r: 0.09, col: ['#a050a8', '#b468bc'] },
+  poppy: { n: 6, h: 0.6, stem: '#6a8a3c', leaf: 5, leafCol: '#6c8c44', tops: 1, r: 0.1, col: ['#e02c14', '#f04a22'] },
+  montbretia: { n: 9, h: 0.75, stem: '#8a6a2c', leaf: 14, leafCol: '#6c9a34', tops: 4, along: 0.3, r: 0.06, col: ['#f06a14', '#ff8a1c'] },
+  thrift: { n: 16, h: 0.26, stem: '#6a8450', leaf: 12, leafCol: '#5f7c48', tops: 1, r: 0.055, col: ['#f284b4', '#f8a8cc'], wide: 0.34 },
+  primrose: { n: 10, h: 0.18, stem: '#7aa040', leaf: 9, leafCol: '#5c8c34', tops: 1, r: 0.055, col: ['#f8f0a0', '#fff6c0'], wide: 0.22 },
+  cotton: { n: 9, h: 0.55, stem: '#8a8a50', leaf: 8, leafCol: '#84864a', tops: 1, r: 0.07, col: ['#ffffff', '#f4f2ea'], wide: 0.3 },
+  toadstool: { n: 4, h: 0.26, stem: '#efe6d2', leaf: 0, tops: 1, r: 0.13, col: ['#c8281c', '#d8402a'], wide: 0.4, cap: 1 },
+  dock: { n: 5, h: 1.0, stem: '#7a4a28', leaf: 6, leafCol: '#6c7c34', tops: 8, along: 0.5, r: 0.05, col: ['#8a3c1c', '#a04c24'] },
+};
+function makeBloom({ n, h, stem, leaf, leafCol, tops, along = 0, r, col, wide = 0.16, cap, seed = 5 }) {
+  const rng = makeRng(seed + n * 7), b = new Builder({ aTip: 1 }), sc = rgb(stem), lc = rgb(leafCol || stem);
+  for (let i = 0; i < leaf; i++) {
+    const a = (i / leaf) * TAU + rng(), l = h * rng.range(0.4, 0.75), cs = Math.cos(a), sn = Math.sin(a), w = 0.03 + h * 0.018, o = wide * 0.4;
+    const k = rng.range(0.8, 1.15), nn = norm([cs * 0.4, 1, sn * 0.4]), P = (d, y, s, t) => b.vert([cs * d - sn * w * s, y, sn * d + cs * w * s], nn, lc.map((v) => v * k * (0.7 + 0.5 * t)), { aTip: t });
+    const p = [P(o, 0, 1, 0), P(o, 0, -1, 0), P(o + l * 0.35, l * 0.62, -1, 0.6), P(o + l * 0.35, l * 0.62, 1, 0.6), P(o + l * 0.75, l * 0.7, 0, 1)];
+    b.quad(p[0], p[1], p[2], p[3]); b.tri(p[3], p[2], p[4]);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4, d = wide * Math.sqrt((i + 0.3) / n), H = h * rng.range(0.72, 1.08), lean = rng.range(0.05, 0.16) * h * (cap ? 0 : 1);
+    const at = (t) => [Math.cos(a) * (d + lean * t * t), H * t, Math.sin(a) * (d + lean * t * t)];
+    const w = cap ? 0.035 : 0.012, p0 = at(0), p1 = at(1), nn = [0, 1, 0];
+    b.quad(b.vert([p0[0] - w, 0, p0[2]], nn, sc, { aTip: 0 }), b.vert([p0[0] + w, 0, p0[2]], nn, sc, { aTip: 0 }), b.vert([p1[0] + w, p1[1], p1[2]], nn, sc, { aTip: 1 }), b.vert([p1[0] - w, p1[1], p1[2]], nn, sc, { aTip: 1 }));
+    for (let k = 0; k < tops; k++) { // a little six-sided gem for every blossom
+      const t = 1 - (tops > 1 ? (k / (tops - 1)) * along : 0), c = at(t), q = r * (1 - (tops > 2 ? (1 - k / tops) * 0.45 : 0)) * rng.range(0.85, 1.15), cc = rgb(rng.pick(col)), tw = rng() * TAU, side = tops > 2 ? q * 0.7 : 0;
+      const m = [c[0] + Math.cos(tw) * side, c[1], c[2] + Math.sin(tw) * side], ring = [];
+      const top = b.vert([m[0], m[1] + q * (cap ? 0.75 : 0.55), m[2]], [0, 1, 0], cc.map((v) => v * 1.1), { aTip: t }), low = b.vert([m[0], m[1] - q * (cap ? 0.05 : 0.8), m[2]], [0, -0.4, 0], cc.map((v) => v * 0.55), { aTip: t });
+      for (let s = 0; s < 5; s++) { const z = tw + (s / 5) * TAU; ring.push(b.vert([m[0] + Math.cos(z) * q, m[1], m[2] + Math.sin(z) * q], norm([Math.cos(z), 0.5, Math.sin(z)]), cc.map((v) => v * 0.9), { aTip: t })); }
+      for (let s = 0; s < 5; s++) { const e = (s + 1) % 5; b.tri(top, ring[e], ring[s]); b.tri(low, ring[s], ring[e]); }
+    }
+  }
+  return b.build();
+}
+
 /** One batch per 80 m tile, so plants outside the view and the shadow window cost nothing. */
 function tiles(list) {
   const m = new Map();
@@ -249,19 +300,20 @@ const cached = (key, fn) => { if (!cache.has(key)) cache.set(key, fn()); return 
 export class Plants {
   constructor(land) {
     this.group = new THREE.Group();
-    const M = materials(), rng = makeRng(99);
+    const year = SEASONS[land.level.season || 'summer'], M = materials(year), rng = makeRng(99);
     const bucket = new Map();
     for (const t of land.trees) {
-      const v = t.type === 'oak' || t.type === 'ash' ? rng.int(0, 1) : 0, k = `${t.type}:${v}`;
+      const v = t.type === 'oak' || t.type === 'ash' || t.type === 'beech' ? rng.int(0, 1) : 0, k = `${t.type}:${v}`;
       if (!bucket.has(k)) bucket.set(k, []);
       bucket.get(k).push(t);
     }
     for (const [k, list] of bucket) {
-      const [type, v] = k.split(':');
-      const g = cached(`tree-${k}`, () => makeTree(type, 100 + Number(v) * 7 + type.length));
+      const [type, v] = k.split(':'), fruit = year.litter && { rowan: '#d8301c', apple: '#c8402a' }[type];
+      const tones = (year.leaves[type] || year.leaves.ash).map((h) => rgb(h));
+      const g = cached(`tree-${k}-${fruit}`, () => makeTree(type, 100 + Number(v) * 7 + type.length, fruit));
       const ms = list.map((t) => trs(t.x, t.y - 0.1, t.z, 0, type === 'thorn' ? rng.range(-0.35, 0.35) : t.rot, 0, t.scale, t.scale * rng.range(0.9, 1.12), t.scale));
-      const cols = list.map((t) => { const l = 0.82 + t.tint * 0.4; return [l * (0.9 + ((t.tint * 7) % 1) * 0.3), l, l * 0.92]; });
-      const lm = type === 'spruce' ? M.needle : M.leaf;
+      const cols = list.map((t) => { const l = 0.82 + t.tint * 0.4, c = tones[Math.floor(t.tint * 97) % tones.length]; return [c[0] * l * (0.9 + ((t.tint * 7) % 1) * 0.3), c[1] * l, c[2] * l * 0.92]; });
+      const lm = type === 'spruce' ? M.needle : year.bare?.includes(type) ? M.twig : M.leaf;
       const index = new Map(list.map((t, i) => [t, i]));
       for (const part of tiles(list).values()) {
         const ids = part.map((t) => index.get(t));
@@ -287,11 +339,13 @@ export class Plants {
       }
     };
     shrubs('gorse', cached('gorse', () => makeShrub('gorse', 1)), M.gorse.m, M.gorse.d);
+    shrubs('hedge', cached('hedge', () => makeShrub('gorse', 7)), M.hedge.m, M.hedge.d);
     shrubs('heather', cached('heather', () => makeShrub('heather', 2)), M.heather.m, M.heather.d);
-    shrubs('tussock', cached('tussock', () => makeRosette({ n: 19, len: 0.72, width: 0.028, droop: 0.75, stiff: 1, from: '#4c7a22', to: '#a9c354', seed: 6 })), M.frond, null);
-    shrubs('fern', cached('fern', () => makeRosette({ n: 13, len: 1.0, width: 0.1, droop: 0.9, stiff: 0.95, from: '#3c6a22', to: '#7fae3c', seed: 3 })), M.frond, null);
+    shrubs('tussock', cached(`tussock${year.tussock}`, () => makeRosette({ n: 19, len: 0.72, width: 0.028, droop: 0.75, stiff: 1, from: year.tussock[0], to: year.tussock[1], seed: 6 })), M.frond, null);
+    shrubs('fern', cached(`fern${year.fern}`, () => makeRosette({ n: 13, len: 1.0, width: 0.1, droop: 0.9, stiff: 0.95, from: year.fern[0], to: year.fern[1], seed: 3 })), M.frond, null);
     shrubs('marram', cached('marram', () => makeRosette({ n: 26, len: 1.0, width: 0.022, droop: 0.55, stiff: 1, from: '#74824a', to: '#cdc583', seed: 4 })), M.frond, null);
     shrubs('reed', cached('reed', () => makeRosette({ n: 20, len: 1.5, width: 0.026, droop: 0.2, stiff: 1, from: '#5c7038', to: '#a9a860', seed: 5 })), M.frond, null);
+    for (const kind of Object.keys(BLOOMS)) shrubs(kind, cached(kind, () => makeBloom(BLOOMS[kind])), M.frond, null);
   }
 }
 export { materials as plantMaterials };

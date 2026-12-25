@@ -40,4 +40,24 @@ export const MOODS = {
     dens: 0.0022, mistH: 5, mist: 0.5, hemi: '#a3b4ea', hemiG: '#66754c', hemiI: 2.2, exp: 1.32, sat: 1.07, warm: 0.05,
     cloud: 0.35, shade: 0.1, sea: '#38557a', wind: 0.25, stars: 0.6, night: 1,
   },
+  frost: { // low winter sun on fresh snow, a few flakes in the air
+    az: 236, el: 22, sun: '#ffdeac', sunI: 3.5, sky: '#6f9cc6', horizon: '#f3e2cc', fog: '#c9d3da', fogSun: '#ffe8c4',
+    dens: 0.0028, mistH: 5, mist: 0.4, hemi: '#b2cbe6', hemiG: '#7f909c', hemiI: 0.95, exp: 1.04, sat: 1.05, warm: 0.12,
+    cloud: 0.5, shade: 0.28, sea: '#2f6078', wind: 0.3, flakes: 0.4, stars: 0,
+  },
+  snowdusk: { // blue hour over the snow, light in every window
+    az: 246, el: 14, sun: '#f4b48a', sunI: 2.1, sky: '#34508c', horizon: '#e3a698', fog: '#8494b4', fogSun: '#f2b698',
+    dens: 0.0026, mistH: 5, mist: 0.45, hemi: '#86aede', hemiG: '#5c7088', hemiI: 1.25, exp: 1.02, sat: 0.95, warm: 0,
+    cloud: 0.4, shade: 0.12, sea: '#2a4a70', wind: 0.2, flakes: 1, stars: 0.6, night: 1,
+  },
+  drizzle: { // October: a last thin rain with the sun already behind it
+    az: 214, el: 32, sun: '#ffdca6', sunI: 2.3, sky: '#7f9cae', horizon: '#dcd5c0', fog: '#bcc0b4', fogSun: '#f6dcae',
+    dens: 0.0032, mistH: 5, mist: 0.6, hemi: '#c4ced0', hemiG: '#80783e', hemiI: 1.4, exp: 1.08, sat: 1.03, warm: 0.15,
+    cloud: 0.7, shade: 0.3, sea: '#3c6470', wind: 0.75, rain: 0.55, stars: 0,
+  },
+  october: { // rainbow, wet gold on every tree
+    az: 208, el: 23, sun: '#ffdca0', sunI: 3.4, sky: '#5c93bc', horizon: '#e4dcc4', fog: '#c0c4b4', fogSun: '#ffe4ae',
+    dens: 0.0024, mistH: 4, mist: 0.4, hemi: '#bcd2e0', hemiG: '#8c8240', hemiI: 1.1, exp: 1.04, sat: 1.05, warm: 0.22,
+    cloud: 0.5, shade: 0.35, sea: '#2a6a80', wind: 0.5, rainbow: 1, stars: 0,
+  },
 };

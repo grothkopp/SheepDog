@@ -92,7 +92,7 @@ export class UI {
 
   arrive(level) {
     const [ga, tr] = t().places[level.id];
-    this.card.innerHTML = `<em lang="ga">${ga}</em><b>${tr}</b><p>${t().goal[level.id]}</p>`;
+    this.card.innerHTML = `<em lang="ga">${ga}</em><b>${tr} · ${t().season[level.season]}</b><p>${t().goal[level.id]}</p>`;
     this.card.classList.add('on');
     clearTimeout(this.cardT);
     this.cardT = setTimeout(() => this.card.classList.remove('on'), 5600);

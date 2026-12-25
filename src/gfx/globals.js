@@ -17,6 +17,7 @@ export const G = {
   uGrade: { value: new THREE.Vector4(1, 1.08, 0, 0) },  // exposure, saturation, warmth, night
   uFocus: { value: new THREE.Vector4(0, 0, 0, 40) },    // point the camera looks at, camera distance
   uWet: { value: 0 },
+  uSnow: { value: 0 },
   uHero: { value: new THREE.Vector3(0, -999, 0) },      // the dog, so trees can thin out in front of it
 };
 
@@ -26,7 +27,7 @@ export function initGlobals() {
 
 export const COMMON = /* glsl */ `
 uniform float uTime; uniform float uWindT; uniform vec3 uWind; uniform sampler2D uNoise;
-uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec4 uFocus; uniform float uWet;
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec4 uFocus; uniform float uWet; uniform float uSnow;
 float gustAt(vec2 p){
   vec2 q = p*0.0085 - uWind.xy*uWindT*0.02;
   float a = textureLod(uNoise, q, 0.0).r;
@@ -108,9 +109,17 @@ export function installChunks() {
   C.lights_lambert_pars_fragment = '#ifndef WRAP\n#define WRAP 0.25\n#endif\n' + C.lights_lambert_pars_fragment;
 }
 
+const settle = (k) => /* glsl */ `
+  if (uSnow > 0.01) {
+    float up = dot(normalize(vNormal), normalize((viewMatrix*vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+    float pw = texture2D(uNoise, vWPos.xz*0.23 + vWPos.y*0.11).b;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.86, 0.94)*(0.86 + 0.2*pw), uSnow*${k.toFixed(2)}*smoothstep(0.22, 0.62, up + (pw - 0.5)*0.5));
+  }`;
+
 /**
  * Attach the shared uniforms and optional shader snippets to a built-in material.
- * hooks: { vPars, vNormal, vBegin, vProject, fPars, fColor, fNormal, fOut, uniforms }
+ * hooks: { vPars, vNormal, vBegin, vProject, fPars, fColor, fNormal, fOut, uniforms, snow }
+ * snow: how readily snow settles on what faces the sky.
  */
 export function patch(material, key, hooks = {}) {
   material.customProgramCacheKey = () => key;
@@ -128,6 +137,7 @@ export function patch(material, key, hooks = {}) {
     } else {
       f = f.replace('#include <common>', `#include <common>\n${hooks.fPars || ''}`);
     }
+    if (hooks.snow) hooks = { ...hooks, fColor: (hooks.fColor || '') + settle(hooks.snow), snow: 0 };
     if (hooks.fColor) f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${hooks.fColor}`);
     if (hooks.fNormal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${hooks.fNormal}`);
     if (hooks.fOut) f = f.replace('#include <opaque_fragment>', `${hooks.fOut}\n#include <opaque_fragment>`);

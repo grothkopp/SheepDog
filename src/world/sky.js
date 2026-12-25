@@ -6,7 +6,7 @@ import { lerp, clamp } from '../core.js';
 
 const COLORS = ['sun', 'sky', 'horizon', 'fog', 'fogSun', 'hemi', 'hemiG', 'sea'];
 const parsed = Object.fromEntries(Object.entries(MOODS).map(([k, m]) => {
-  const q = { rain: 0, rainbow: 0, night: 0, ...m };
+  const q = { rain: 0, flakes: 0, rainbow: 0, night: 0, ...m };
   for (const c of COLORS) q[c] = new THREE.Color(m[c]);
   return [k, q];
 }));

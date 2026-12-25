@@ -53,7 +53,7 @@ const RIG = /* glsl */ `
 
 export class Herd {
   /**
-   * agents: objects with x,y,z,heading,phase,speed,graze,lie,size,hop,look and optional tint [r,g,b,mark]
+   * agents: objects with x,y,z,heading,phase,speed,graze,lie,size,hop,look and optional tint [r,g,b,-]
    * rig: { neck:[x,y,angle,shift], hip:[fx,fy,hx,hy], gait:[amp,bob,rate], top }
    */
   constructor(geometry, agents, rig, { sheep = false, shadow = true } = {}) {
@@ -76,13 +76,6 @@ export class Herd {
       fColor: sheep ? /* glsl */ `
         float skin = smoothstep(1.15, 1.6, vColor.b);
         diffuseColor.rgb = min(vColor.rgb, vec3(0.86, 0.80, 0.68));
-        {
-          // the farmer's paint mark, sprayed on the rump
-          vec3 mk = vTint.w < 0.5 ? ${glsl('#3f6fae')} : (vTint.w < 1.5 ? ${glsl('#b8403a')} : ${glsl('#3f8f62')});
-          float d = length((vO - vec3(-0.30, 0.95, 0.10))*vec3(1.0, 0.7, 1.0));
-          float sp = texture2D(uNoise, vO.xz*3.0).b;
-          diffuseColor.rgb = mix(diffuseColor.rgb, mk, smoothstep(0.22, 0.12, d + (sp-0.5)*0.12)*0.62);
-        }
         diffuseColor.rgb = mix(diffuseColor.rgb, vTint.rgb*(0.75 + 0.35*smoothstep(0.0, 0.5, vO.y)), skin);` : 'diffuseColor.rgb *= vTint.rgb;',
       fOut: sheep ? 'outgoingLight += uSunCol*vec3(0.10,0.095,0.08)*pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5);' : '',
     });

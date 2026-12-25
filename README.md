@@ -31,7 +31,8 @@ Jeder Push auf `main` testet, baut und veröffentlicht auf GitHub Pages.
 
 | Ordner | Inhalt |
 | --- | --- |
-| `src/levels` | Landschaften als Daten, dazu die Licht- und Wetterstimmungen |
+| `src/levels` | Landschaften als Daten, dazu Jahreszeiten, Licht- und Wetterstimmungen |
+| `src/world/nooks.js`, `details.js` | Einmalige Ecken: Grundriss (auch für die Laufwege) und Aussehen |
 | `src/sim` | Herde, Hund und Autopilot, ohne Grafik, läuft auch in Node |
 | `src/world` | Gelände, Gras, Wasser, Himmel, Pflanzen, Mauern, Häuser |
 | `src/creatures` | Pip, Schafe und alle anderen Tiere |

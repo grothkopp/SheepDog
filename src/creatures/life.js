@@ -5,6 +5,8 @@ import { G, patch, shared, FOG_VERTEX_PARS, FOG_FRAGMENT_PARS } from '../gfx/glo
 import { Builder, rgb } from '../gfx/geo.js';
 import { paintMaterial } from '../world/buildings.js';
 import { Land } from '../world/land.js';
+import { MOODS } from '../levels/moods.js';
+import { SEASONS } from '../levels/seasons.js';
 import { Herd, RIGS } from './herd.js';
 import * as Bodies from './bodies.js';
 import { Birds, LOOKS, soar, updateSoar, Peckers, Swallows, Murmuration } from './birds.js';
@@ -83,6 +85,8 @@ export class Life {
     if (L.butterflies) this.#butterflies(L.butterflies);
     if (L.seeds) this.#seeds(L.seeds);
     this.#rain();
+    this.#snow();
+    this.#leaves();
     this.time = 0;
   }
 
@@ -172,7 +176,7 @@ export class Life {
   }
 
   #rain() {
-    if (!this.world.level.moods.includes('shower')) return;
+    if (!this.world.level.moods.some((m) => MOODS[m].rain)) return;
     const n = 1500, g = new THREE.InstancedBufferGeometry(), r = this.r, o = new Float32Array(n * 3).map(() => r());
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -201,6 +205,84 @@ export class Life {
     this.rain.frustumCulled = false;
     this.rain.renderOrder = 8;
     this.group.add(this.rain);
+  }
+
+  /** Slow, heavy flakes. */
+  #snow() {
+    if (!SEASONS[this.world.level.season]?.snow) return;
+    const n = 900, r = this.r, g = this.#quads(n, 3, () => [r(), r(), r()]);
+    this.snowU = shared({ uFall: { value: 0 } });
+    const m = new THREE.ShaderMaterial({
+      uniforms: this.snowU, transparent: true, depthWrite: false, defines: { USE_FOG: 1 },
+      vertexShader: `${FOG_VERTEX_PARS}
+        attribute vec3 aOff; varying vec2 vP; varying float vA; uniform float uFall;
+        void main(){
+          vec3 S = vec3(56.0, 24.0, 56.0), c = vec3(uFocus.x, uFocus.y + 9.0, uFocus.z + 8.0);
+          float sp = 0.75 + 0.5*aOff.x;
+          vec3 o = vec3(uWind.x*uWindT*0.030, -uTime*0.052*sp, uWind.y*uWindT*0.030) + 0.012*vec3(sin(uTime*0.8 + aOff.y*40.0), 0.0, cos(uTime*0.7 + aOff.x*40.0));
+          vec3 p = c + (fract(aOff + o - c/S + 0.5) - 0.5)*S;
+          vec4 mv = viewMatrix*vec4(p, 1.0); vP = position.xy; mv.xy += position.xy*(0.045 + 0.05*aOff.z);
+          vA = step(aOff.y, uFall*0.9 + 0.1)*smoothstep(3.0, 12.0, -mv.z)*smoothstep(0.0, 0.1, uFall); vWPos = p; gl_Position = projectionMatrix*mv; }`,
+      fragmentShader: `#include <common>
+        ${FOG_FRAGMENT_PARS}
+        varying vec2 vP; varying float vA;
+        void main(){ gl_FragColor = vec4(mix(uFogCol, vec3(1.0), 0.72), smoothstep(1.0, 0.25, length(vP))*vA*0.85);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.flakes = new THREE.Mesh(g, m);
+    this.flakes.frustumCulled = false;
+    this.flakes.renderOrder = 8;
+    this.group.add(this.flakes);
+  }
+
+  #quads(n, size, fn) {
+    const g = new THREE.InstancedBufferGeometry(), o = new Float32Array(n * size);
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    for (let i = 0; i < n; i++) o.set(fn(i), i * size);
+    g.setAttribute('aOff', new THREE.InstancedBufferAttribute(o, size));
+    g.instanceCount = n;
+    return g;
+  }
+
+  /** Leaves in autumn, petals in spring: every tree lets go of its own, and the wind carries them off. */
+  #leaves() {
+    const year = SEASONS[this.world.level.season], fall = year?.fall;
+    if (!fall) return;
+    const land = this.land, r = this.r, H = { oak: 5.6, beech: 5.6, ash: 4.8, birch: 4.8, thorn: 2.4, rowan: 3.9, apple: 3 }, R = { oak: 3.2, beech: 3.2, ash: 2, birch: 1.3, thorn: 1.8, rowan: 1.8, apple: 1.8 };
+    const trees = land.trees.filter((t) => fall.types.includes(t.type)), n = Math.min(2600, trees.length * fall.per);
+    if (!n) return;
+    const cols = [], c = new THREE.Color();
+    const g = this.#quads(n, 4, (i) => {
+      const t = trees[i % trees.length], a = r() * TAU, q = Math.sqrt(r()) * R[t.type] * t.scale;
+      c.set(r.pick(fall.cols || year.leaves[t.type])).multiplyScalar(r.range(0.8, 1.2));
+      cols.push(c.r, c.g, c.b);
+      return [t.x + Math.cos(a) * q, t.y + H[t.type] * t.scale * r.range(0.75, 1.1), t.z + Math.sin(a) * q, r()];
+    });
+    g.setAttribute('aCol', new THREE.InstancedBufferAttribute(new Float32Array(cols), 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(4).fill([0, 1, 0]).flat(), 3));
+    const m = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 'falling', {
+      uniforms: { tHeight: this.world.ground.uniforms.tHeight, uDrift: { value: new THREE.Vector2(fall.drift, fall.size) } },
+      vPars: 'attribute vec4 aOff; attribute vec3 aCol; varying vec3 vCol; varying vec2 vP; uniform sampler2D tHeight; uniform vec2 uDrift;',
+      vBegin: /* glsl */ `
+        float life = 9.0 + 7.0*fract(aOff.w*17.0), t = fract(aOff.w*31.0 + uTime/life), f = min(1.0, t*1.22);
+        float ph = aOff.w*60.0 + uTime*(1.4 + aOff.w);
+        vec2 q = aOff.xz + uWind.xy*uDrift.x*f*f*(0.45 + fract(aOff.w*7.0)) + vec2(sin(ph), cos(ph*0.8))*0.5*(1.0 - step(0.999, f));
+        float gh = textureLod(tHeight, q/384.0 + 0.5, 0.0).r + 0.07, y = mix(aOff.y, gh, f*f*(1.6 - 0.6*f)) + 0.25*sin(ph*1.3)*(1.0 - f);
+        // tumbling on the way down, flat once it has landed
+        float a = f < 1.0 ? ph*1.2 : 0.15, b = aOff.w*50.0;
+        float s = uDrift.y*(0.85 + uFocus.w*0.008)*smoothstep(0.0, 0.05, t)*smoothstep(1.0, 0.95, t);
+        vec3 k = vec3(position.x, 0.0, position.y*0.62)*s;
+        k = vec3(k.x*cos(a) , k.x*sin(a) , k.z); k.xz = mat2(cos(b), -sin(b), sin(b), cos(b))*k.xz;
+        transformed = vec3(q.x, max(y, gh), q.y) + k; vCol = aCol; vP = position.xy;`,
+      fPars: 'varying vec3 vCol; varying vec2 vP;',
+      fColor: 'if (abs(vP.y) > 1.0 - vP.x*vP.x) discard; diffuseColor.rgb = vCol*(1.0 - 0.25*step(abs(vP.y), 0.12));',
+    });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    this.falling = mesh;
   }
 
   update(dt, dog, flock, finished) {
@@ -262,6 +344,7 @@ export class Life {
       b.position.x += Math.cos(this.course) * dt * 0.8; b.position.z -= Math.sin(this.course) * dt * 0.8 * this.tack;
       b.rotation.set(Math.sin(this.time * 0.7) * 0.05 + 0.1, this.course, Math.sin(this.time * 0.9) * 0.035); b.position.y = Math.sin(this.time * 0.8) * 0.12 - 0.15; }
     if (this.rain) { const v = this.world.sky.now.rain; this.rainU.uRain.value = v; this.rain.visible = v > 0.02; }
+    if (this.flakes) { const v = this.world.sky.now.flakes; this.snowU.uFall.value = v; this.flakes.visible = v > 0.02; }
     const dry = this.world.sky.now.rain < 0.3;
     if (this.flutter) this.flutter.visible = dry;
     if (this.seeds) this.seeds.visible = dry;
