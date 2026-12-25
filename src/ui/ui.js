@@ -62,11 +62,12 @@ export class UI {
   #title() {
     const L = t(), box = this.title;
     box.replaceChildren();
-    const name = el('h1', '', 'SheepDog');
+    const name = el('div', 'name', '<h1>A Sheepdog’s<br>Tale</h1><p>A Year on Ireland’s Wild Coast</p>');
+    name.lang = 'en'; // the name stays the same in every language
     const post = el('div', 'post');
     post.append(el('div', 'pole'));
     LEVELS.forEach((lv, i) => {
-      const [ga, tr] = L.places[lv.id], b = el('button', `finger f${i}${store.done[lv.id] ? ' been' : ''}`, `<span class="plate"><em lang="ga">${ga}</em><b>${tr}</b></span><i class="km">${lv.sheep.reduce((a, g) => a + g.n, 0)}${ICON.sheep}</i>`);
+      const [ga, tr] = L.places[lv.id], b = el('button', `finger f${i}${store.done[lv.id] ? ' been' : ''}`, `<span class="plate"><em lang="ga">${ga}</em><b>${tr}<small>${L.season[lv.season]}</small></b></span><i class="km">${lv.sheep.reduce((a, g) => a + g.n, 0)}${ICON.sheep}</i>`);
       b.addEventListener('click', () => this.on.play(lv.id));
       post.append(b);
     });

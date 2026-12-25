@@ -1,6 +1,6 @@
 {
-  "name": "SheepDog",
-  "short_name": "SheepDog",
+  "name": "A Sheepdog’s Tale",
+  "short_name": "Sheepdog’s Tale",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
