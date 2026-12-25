@@ -35,10 +35,15 @@ Jeder Push auf `main` testet, baut und veröffentlicht auf GitHub Pages.
 | `src/world/nooks.js`, `details.js` | Einmalige Ecken: Grundriss (auch für die Laufwege) und Aussehen |
 | `src/sim` | Herde, Hund und Autopilot, ohne Grafik, läuft auch in Node |
 | `src/world` | Gelände, Gras, Wasser, Himmel, Pflanzen, Mauern, Häuser |
-| `src/creatures` | Pip, Schafe und alle anderen Tiere |
+| `src/creatures` | Pip, Schafe und alle anderen Tiere (`rigged.js`, `collie.js`, `fold.js` für die gekauften Modelle) |
 | `src/audio` | Geräusche und Musik, komplett im Browser erzeugt |
 | `src/ui` | Oberfläche und Texte (Deutsch, Englisch) |
-| `tools` | Karten, Modellansicht und Bildschirmfotos mit Playwright |
+| `tools` | `animals.mjs` packt die gekauften Modelle, dazu Karten, Modellansicht und Bildschirmfotos mit Playwright |
 
-Es gibt keine Bild- oder Tondateien außer dem App-Symbol. Alles andere entsteht beim Laden aus Code.
+Landschaft, Geräusche und die übrigen Tiere entstehen beim Laden aus Code. Hund und Schafe sind gekaufte Modelle mit Animationen in `public/animals`. Ohne diesen Ordner zeichnet das Spiel auch sie selbst.
+
 `?l=cliffs` startet direkt eine Landschaft (`meadow`, `cliffs`, `bridge`, `strand`, `ceann`, `home`).
+
+## Lizenz
+
+Die Tiermodelle und Animationen in `public/animals` sind gekauft und **nicht Open Source**. Sie dürfen nicht herausgelöst oder weitergegeben werden. Einzelheiten stehen in [LICENSE.md](LICENSE.md).
