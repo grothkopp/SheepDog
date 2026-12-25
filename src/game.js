@@ -6,8 +6,9 @@ import { Flock } from './sim/flock.js';
 import { Dog } from './sim/dog.js';
 import { autopilot, helper } from './sim/autopilot.js';
 import { Pip } from './creatures/pip.js';
-import { Herd, RIGS } from './creatures/herd.js';
-import { sheepBody } from './creatures/bodies.js';
+import { Collie } from './creatures/collie.js';
+import { Fold, Woolly } from './creatures/fold.js';
+import { loadAnimals } from './creatures/rigged.js';
 import { Life } from './creatures/life.js';
 import { Audio } from './audio/audio.js';
 import { Rig } from './camera.js';
@@ -20,7 +21,6 @@ import { clamp, damp, lerp, smooth, noise2 } from './core.js';
 
 const PIXELS = [1.0, 1.5, 2.0]; // device pixel ratio caps per quality
 const MOVE = { direct: 'nudge', finger: 'move', stick: 'stick' };
-const FACE = { dark: [0.035, 0.032, 0.03], light: [0.72, 0.62, 0.48] };
 
 export class Game {
   constructor(canvas) {
@@ -87,22 +87,21 @@ export class Game {
   // ---- levels ------------------------------------------------------------------------------
 
   load(id) {
-    if (this.world) { this.world.dispose(); this.world = null; }
+    if (this.world) { for (const a of [this.pip, this.bailey, this.herd]) a?.crowd?.dispose(); this.world.dispose(); this.world = null; }
     const level = byId(id), w = (this.world = new World(level, this.quality));
     this.land = w.land;
     this.dog = new Dog(this.land, ...level.dog);
     this.flock = new Flock(this.land, Math.floor(Math.random() * 1e6));
-    this.pip = new Pip(this.dog);
+    const packs = this.animals, collie = (sim, bailey) => (packs ? new Collie(sim, packs.dog, bailey ? 1 : 0, this.quality ? 0 : 1) : new Pip(sim, bailey ? '#6b3a1e' : undefined));
+    this.pip = collie(this.dog, false);
     w.scene.add(this.pip.group);
     // on the big headland a second dog comes along
     this.mate = level.mate ? new Dog(this.land, ...level.mate, 0.82) : null;
-    this.bailey = this.mate && new Pip(this.mate, '#6b3a1e');
+    this.bailey = this.mate && collie(this.mate, true);
     if (this.bailey) w.scene.add(this.bailey.group);
     this.help = {};
-    for (const s of this.flock.sheep) s.tint = [...(s.dark ? FACE.dark : FACE.light), 0];
-    this.herd = new Herd(sheepBody([0.082, 0.07, 0.06][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
-    this.herdFar = new Herd(sheepBody([0.12, 0.105, 0.095][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
-    w.scene.add(this.herd.mesh, this.herdFar.mesh, this.ring);
+    this.herd = packs ? new Fold(this.flock.sheep, packs.sheep, this.quality) : new Woolly(this.flock.sheep, this.quality);
+    w.scene.add(this.herd.group, this.ring);
     w.ground.setDensity(this.ease.now[1]);
     this.life = new Life(w);
     w.scene.add(this.life.group);
@@ -131,7 +130,9 @@ export class Game {
     if (this.busy) return;
     this.busy = true;
     this.ui.setVeil(true);
-    await new Promise((r) => setTimeout(r, 420));
+    const pause = new Promise((r) => setTimeout(r, 420));
+    this.animals = await (this.packs ||= loadAnimals());
+    await pause;
     this.load(id);
     this.#render(0.016);        // compile shaders behind the veil
     await new Promise((r) => setTimeout(r, 60));
@@ -366,9 +367,7 @@ export class Game {
     world.update(dt);
     this.pip.update(dt, land);
     this.bailey?.update(dt, land);
-    const near = [34, 40, 44][this.quality];
-    this.herd.update(rig.cam, 0, near);
-    this.herdFar.update(rig.cam, near);
+    this.herd.update(rig.cam, dt);
     this.life.update(dt, dog, flock, this.finished);
     this.#drawRing(dt);
 
@@ -454,7 +453,6 @@ export class Game {
 
   #photo(kind, a) {
     this.herd.update(); // everybody back into the picture
-    this.herdFar.mesh.visible = false;
     this.renderer.shadowMap.needsUpdate = true;
     const r = this.renderer, W = 480, H = 320, cam = (this.photoCam ||= new THREE.PerspectiveCamera(30, W / H, 0.2, 2300));
     const dist = { hare: 4.2, puffin: 3.2, crow: 4.5, wader: 2.6, heron: 6, seal: 6.5, fox: 6, donkey: 7.5, gull: 5, hooker: 46, starling: 95, pip: 4.4 }[kind] || 6;

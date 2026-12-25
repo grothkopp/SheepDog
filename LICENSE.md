@@ -1,0 +1,27 @@
+# Lizenz
+
+In diesem Repository liegen Teile mit unterschiedlichen Rechten. **Es ist als Ganzes nicht Open Source.**
+
+## Tiermodelle und Animationen: gekauft, nicht Open Source
+
+Betrifft alle Dateien in [`public/animals/`](public/animals/) und deren Kopien auf der veröffentlichten Spielseite, also Modelle, Skelette, Animationen und Texturen von Hund und Schafen.
+
+- Die Vorlagen sind gekaufte Inhalte Dritter. Die Rechte daran liegen bei ihren Urhebern. Dieses Projekt nutzt sie mit einer eigenen, nicht übertragbaren Lizenz als festen Teil des Spiels.
+- Mit diesem Repository wird **kein** Recht an diesen Dateien weitergegeben. Sie dürfen nicht herausgelöst, umgewandelt, weitergegeben, verkauft oder in anderen Projekten verwendet werden.
+- Wer das Projekt kopiert oder abwandelt, muss `public/animals/` löschen oder die Modelle selbst lizenzieren. Ohne den Ordner läuft das Spiel mit Tieren, die es aus eigenem Code erzeugt.
+- Die Originaldateien gehören nicht in dieses Repository. Sie werden mit `tools/animals.mjs` außerhalb davon verkleinert und zusammengepackt.
+
+## Code und alles Übrige
+
+Für den Code des Spiels wurde bisher keine Open-Source-Lizenz vergeben. Alle Rechte bleiben beim Inhaber des Repositorys.
+
+## Bibliotheken und Schrift
+
+| Teil | Lizenz |
+| --- | --- |
+| [three.js](https://github.com/mrdoob/three.js), darin meshoptimizer | MIT |
+| Schrift [Cabin](https://fontsource.org/fonts/cabin) | SIL Open Font License 1.1 |
+
+## In short
+
+The animal models, animations and textures in `public/animals/` are commercially licensed third-party content. They are **not** open source and no rights to them are granted: do not extract, redistribute or reuse them. Delete that folder in copies of this project; the game then draws its own animals.
