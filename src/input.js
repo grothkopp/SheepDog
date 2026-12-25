@@ -4,10 +4,13 @@
 import { clamp } from './core.js';
 import { store } from './ui/store.js';
 
+const REST = 450;  // ms without movement after which a finger no longer counts as part of a new gesture
+const WAKE = 16;   // px it has to move to count again
+
 export class Input {
   constructor(canvas, handlers) {
     this.on = handlers;
-    this.p = new Map();
+    this.p = new Map();  // fingers on the canvas: x, y, when they last moved, and whether they only rest there
     this.keys = new Set();
     this.point = null;   // current leading finger in normalised device coordinates
     this.stick = null;
@@ -17,25 +20,34 @@ export class Input {
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button === 2) { this.turning = [e.clientX, e.clientY]; return; }
       try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
-      this.p.set(e.pointerId, [e.clientX, e.clientY]);
+      const now = performance.now();
+      // A phone can swallow the lifting of a finger (notifications, system gestures). The first finger of a new
+      // touch is "primary", so whatever is still listed then is gone. A finger lying still, such as a thumb
+      // holding the phone, does not turn a push into a pinch either.
+      if (e.pointerType === 'touch' && e.isPrimary) this.p.clear();
+      for (const f of this.p.values()) if (now - f.t > REST) { f.rest = true; f.rx = f.x; f.ry = f.y; }
+      this.p.set(e.pointerId, { x: e.clientX, y: e.clientY, t: now, rest: false });
       this.on.any();
-      if (this.p.size === 1) {
-        this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
-        if (store.control === 'direct') this.hand = { at: [[e.clientX, e.clientY, e.timeStamp]], len: 0, u: 0, news: false };
-        else if (store.control === 'stick' && e.pointerType !== 'mouse') this.stick = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
-        else this.point = ndc(e);
+      if (this.#active().length === 1) {
+        this.#lead(e, ndc);
       } else {
-        if (this.hand && performance.now() - this.down.t < 250) this.on.still(); // it was the start of a pinch
-        this.point = this.stick = this.hand = null;
-        this.on.release(true);
-        this.pinch = this.#pinch();
+        if (this.hand && now - this.down.t < 250) this.on.still(); // it was the start of a pinch
+        this.#startPinch();
       }
     });
     canvas.addEventListener('pointermove', (e) => {
       if (this.turning) { this.on.turn((e.clientX - this.turning[0]) * -0.005); this.turning = [e.clientX, e.clientY]; return; }
-      if (!this.p.has(e.pointerId)) return;
-      this.p.set(e.pointerId, [e.clientX, e.clientY]);
-      if (this.p.size >= 2 && this.pinch) {
+      const f = this.p.get(e.pointerId);
+      if (!f) return;
+      if (Math.hypot(e.clientX - f.x, e.clientY - f.y) > 0.5) f.t = performance.now();
+      f.x = e.clientX; f.y = e.clientY;
+      if (f.rest) {
+        if (Math.hypot(f.x - f.rx, f.y - f.ry) < WAKE) return;
+        f.rest = false;
+        if (this.#active().length >= 2) this.#startPinch(); else this.#lead(e, ndc);
+        return;
+      }
+      if (this.pinch) {
         const q = this.#pinch();
         let da = q.a - this.pinch.a;
         if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI;
@@ -56,9 +68,13 @@ export class Input {
     });
     const up = (e) => {
       this.turning = null;
-      if (!this.p.delete(e.pointerId)) return;
-      if (this.p.size < 2) this.pinch = null;
-      if (this.p.size) return;
+      const f = this.p.get(e.pointerId);
+      if (!f) return;
+      this.p.delete(e.pointerId);
+      if (f.rest) return;
+      const left = this.#active().length;
+      if (this.pinch) this.pinch = left < 2 ? null : this.#pinch();
+      if (left) return;
       const tap = this.down && performance.now() - this.down.t < 260 && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 14 && !(this.hand?.len > 8);
       if (tap && (this.point || this.stick || this.hand)) this.on.tap(...ndc(e));
       const led = this.point || this.stick || this.hand;
@@ -68,6 +84,7 @@ export class Input {
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('lostpointercapture', up);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.on.any(); this.on.zoom(Math.exp(clamp(e.deltaY, -60, 60) * 0.0022)); }, { passive: false });
     for (const g of ['gesturestart', 'touchmove']) document.addEventListener(g, (e) => { if (!e.target.closest?.('.album')) e.preventDefault(); }, { passive: false });
@@ -81,12 +98,32 @@ export class Input {
       this.keys.add(e.code);
     });
     addEventListener('keyup', (e) => { this.keys.delete(e.code); });
-    addEventListener('blur', () => { this.keys.clear(); this.p.clear(); this.point = this.stick = this.hand = null; this.on.release(true); });
+    const reset = () => { this.keys.clear(); this.p.clear(); this.turning = this.point = this.stick = this.hand = this.pinch = null; this.on.release(true); };
+    addEventListener('blur', reset);
+    addEventListener('pagehide', reset);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });
+  }
+
+  #active() { return [...this.p.values()].filter((f) => !f.rest); }
+
+  /** This finger steers from here on. */
+  #lead(e, ndc) {
+    this.point = this.stick = this.hand = this.pinch = null;
+    this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    if (store.control === 'direct') this.hand = { at: [[e.clientX, e.clientY, e.timeStamp]], len: 0, u: 0, news: false };
+    else if (store.control === 'stick' && e.pointerType !== 'mouse') this.stick = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+    else this.point = ndc(e);
+  }
+
+  #startPinch() {
+    this.point = this.stick = this.hand = null;
+    this.on.release(true);
+    this.pinch = this.#pinch();
   }
 
   #pinch() {
-    const [a, b] = [...this.p.values()];
-    return { d: Math.hypot(b[0] - a[0], b[1] - a[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2 };
+    const [a, b] = this.#active();
+    return { d: Math.hypot(b.x - a.x, b.y - a.y), a: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2 };
   }
 
   /**
