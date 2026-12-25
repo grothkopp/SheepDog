@@ -104,7 +104,7 @@ export class Game {
     this.herd = packs ? new Fold(this.flock.sheep, packs.sheep, this.quality) : new Woolly(this.flock.sheep, this.quality);
     for (const v of [this.pip, this.bailey, this.herd]) v?.group.traverse((o) => { o.castShadow = false; }); // they have soft shadows of their own
     this.shades = new Shades(this.land, this.mate ? [this.dog, this.mate] : [this.dog], this.flock.sheep);
-    w.scene.add(this.herd.group, this.shades.mesh, this.ring);
+    w.scene.add(this.herd.group, this.shades.group, this.ring);
     w.ground.setDensity(this.ease.now[1]);
     this.life = new Life(w);
     w.scene.add(this.life.group);
