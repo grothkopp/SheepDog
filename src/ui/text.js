@@ -5,6 +5,7 @@ const T = {
       meadow: ['Gort an Cheo', 'Nebelwiese'], cliffs: ['Aill na bhFaoileán', 'Möwenklippe'], bridge: ['An Droichead Beag', 'Die kleine Brücke'],
       strand: ['An Trá Bhán', 'Der weiße Strand'], ceann: ['An Ceann Mór', 'Die Landzunge'], home: ['Abhaile', 'Heimwärts'],
     },
+    season: { spring: 'Frühling', summer: 'Sommer', late: 'Erntezeit', autumn: 'Herbst', winter: 'Winter' },
     goal: {
       meadow: 'Bring die Herde in den Pferch am Fluss.', cliffs: 'Sammle alle und führ sie in den Steinring.', bridge: 'Über die Brücke, zum Hof hinauf.',
       strand: 'Bei Ebbe hinüber auf die Insel, zum frischen Gras.', ceann: 'Leere die Felder, hinaus zum alten Baum. Bailey hilft euch.', home: 'Hol sie von den Feldern. Zu Hause brennt schon Licht.',
@@ -28,6 +29,7 @@ const T = {
       meadow: ['Gort an Cheo', 'The misty field'], cliffs: ['Aill na bhFaoileán', 'Gull cliff'], bridge: ['An Droichead Beag', 'The little bridge'],
       strand: ['An Trá Bhán', 'The white strand'], ceann: ['An Ceann Mór', 'The headland'], home: ['Abhaile', 'Homeward'],
     },
+    season: { spring: 'Spring', summer: 'Summer', late: 'Harvest time', autumn: 'Autumn', winter: 'Winter' },
     goal: {
       meadow: 'Bring the flock to the pen by the river.', cliffs: 'Gather them all and lead them into the stone ring.', bridge: 'Over the bridge and up to the farm.',
       strand: 'Cross to the island at low tide, for fresh grass.', ceann: 'Empty the fields, out to the old tree. Bailey will help.', home: 'Fetch them from the fields. The lights are on at home.',

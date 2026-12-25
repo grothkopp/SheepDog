@@ -1,12 +1,17 @@
 // Turns a level description into landscape data: heights, ground cover, water levels,
 // placed objects and distance fields for movement. Pure data, so tests can run it in node.
 import { clamp, lerp, smooth, makeRng, noise2, fbm, ridged, polyDist, spline, inPoly, TAU } from '../core.js';
+import { SEASONS, COVERS } from '../levels/seasons.js';
+import { NOOKS } from './nooks.js';
 
 export const SIZE = 384;            // metres covered by the data grids
 export const HALF = SIZE / 2;
 export const NAV_CELL = 0.5;
 export const NAV_N = 600;           // 300 m of movement field
 export const DIRT_N = SIZE * 2;    // worn-earth map, half-metre texels
+export const PAINT_N = SIZE * 2;   // colour of the ground cover
+/** Hex colour to roots of its linear values, 0..1: the form in which the maps store colour. */
+const root = (hex) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return Math.sqrt(v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); });
 const NAV_HALF = (NAV_N * NAV_CELL) / 2;
 const FAR = 6;                      // distances are clamped to this
 const SEA_BLOCK = 0.22;             // sheep keep their feet dry above this height
@@ -18,7 +23,7 @@ export class Land {
     this.level = level;
     this.rng = makeRng(level.seed);
     this.rivers = (level.rivers || []).map((r) => ({ bank: 7, ...r, pts: spline(r.pts, 2.5) }));
-    this.paths = (level.paths || []).map((p) => ({ width: 1.5, strength: 0.8, ...p, pts: spline(p.pts, 2.5) }));
+    this.paths = (level.paths || []).map((p) => ({ kind: 'cart', strength: 0.8, fade: [0, 0], ...p, pts: spline(p.pts, 2.5) }));
     this.walls = (level.walls || []).map((w) => ({ kind: 'wall', ...w, pts: w.straight ? w.pts : spline(w.pts, 1.6, w.closed) }));
     this.bridges = (level.bridges || []).map((b) => ({ len: 11, width: 4.2, yaw: 0, ...b }));
     this.trees = [];
@@ -30,8 +35,10 @@ export class Land {
     this.#riverLevels();
     this.#heights();
     this.#placeBridges();
+    this.#nooks();
     this.#cover();
     this.#scatter();
+    this.#paint();
     this.#fields();
   }
 
@@ -51,12 +58,12 @@ export class Land {
     for (const [k, [a, b, nx, nz]] of Object.entries(sides)) {
       const A = corner[a], B = corner[b];
       if (k !== side) {
-        this.walls.push({ kind: g.wall || 'fence', pts: [T(...A), T(...B)], straight: true });
+        this.walls.push({ kind: g.wall || 'fence', style: g.style, pts: [T(...A), T(...B)], straight: true });
       } else {
         const L = Math.hypot(B[0] - A[0], B[1] - A[1]), t0 = 0.5 - q / L, t1 = 0.5 + q / L;
         const M0 = [lerp(A[0], B[0], t0), lerp(A[1], B[1], t0)], M1 = [lerp(A[0], B[0], t1), lerp(A[1], B[1], t1)];
-        this.walls.push({ kind: g.wall || 'fence', pts: [T(...A), T(...M0)], straight: true });
-        this.walls.push({ kind: g.wall || 'fence', pts: [T(...M1), T(...B)], straight: true });
+        this.walls.push({ kind: g.wall || 'fence', style: g.style, pts: [T(...A), T(...M0)], straight: true });
+        this.walls.push({ kind: g.wall || 'fence', style: g.style, pts: [T(...M1), T(...B)], straight: true });
         g.gateA = T(...M0);
         g.gateB = T(...M1);
         g.gateMid = [(g.gateA[0] + g.gateB[0]) / 2, (g.gateA[1] + g.gateB[1]) / 2];
@@ -190,6 +197,23 @@ export class Land {
     }
   }
 
+  /** Small places with something of their own: level lists them, nooks.js knows their shape. */
+  #nooks() {
+    this.solids = [...(this.level.solids || [])];
+    this.nooks = (this.level.nooks || []).map((k) => {
+      const n = { yaw: 0, s: 1, ...NOOKS[k.kind], ...k }, c = Math.cos(n.yaw) * n.s, s = Math.sin(n.yaw) * n.s;
+      n.at = (u, v) => [n.x + u * c + v * s, n.z - u * s + v * c];
+      if (n.wet) n.water = this.water(...n.at(...n.wet));
+      for (const q of n.solid || []) {
+        const [ax, az] = n.at(q[0], q[1]);
+        if (q.length === 3) this.solids.push([ax, az, q[2] * n.s]);
+        else this.solids.push([ax, az, q[4] * n.s, ...n.at(q[2], q[3])]);
+      }
+      for (const w of n.walls || []) this.walls.push({ kind: 'wall', ...w, pts: w.straight ? w.pts.map((p) => n.at(...p)) : spline(w.pts.map((p) => n.at(...p)), 1.6, w.closed) });
+      return n;
+    });
+  }
+
   // ---- ground cover ----------------------------------------------------------
 
   #cover() {
@@ -211,15 +235,16 @@ export class Land {
         const near = p.pts.slice(Math.max(0, i - 2), i + 3), first = p.pts[0], last = p.pts[p.pts.length - 1];
         wear(px, pz, 3.4, (x, z) => {
           polyDist(near, x, z, o);
-          const end = smooth(1, 7, Math.min(Math.hypot(x - first[0], z - first[1]), Math.hypot(x - last[0], z - last[1])));
+          const end = p.fade.reduce((a, f, k) => { const e = k ? last : first; return f ? a * smooth(f * 0.1, f, Math.hypot(x - e[0], z - e[1])) : a; }, 1);
           const fray = noise2(x * 0.35, z * 0.35), gone = smooth(0.18, 0.5, noise2(x * 0.09 + 7, z * 0.09));
-          if (p.ruts === false) return p.strength * smooth(0.9 + fray, 0.2, o.d) * gone * end;
+          if (p.kind === 'foot') return p.strength * smooth(0.75 + fray * 0.8, 0.15, o.d) * (0.5 + 0.5 * gone) * end;
           const rut = smooth(0.62 + fray * 0.3, 0.1, Math.abs(o.d - 1.05));
           return end * p.strength * (rut * (0.55 + 0.45 * gone) + smooth(1.9, 0.6, o.d) * 0.22 * gone);
         });
       });
     }
-    for (const d of lv.dirt || []) {
+    const worn = this.nooks.flatMap((n) => (n.worn || []).map(([u, v, r, q]) => { const [x, z] = n.at(u, v); return { x, z, r: r * n.s, s: q }; }));
+    for (const d of [...(lv.dirt || []), ...worn]) {
       wear(d.x, d.z, d.r * 1.5, (x, z) => {
         const q = Math.hypot(x - d.x, z - d.z) + (noise2(x * 0.3, z * 0.3) - 0.5) * d.r * 0.9;
         return (d.s ?? 0.8) * smooth(d.r, d.r * 0.3, q);
@@ -234,7 +259,12 @@ export class Land {
       let sand = lv.sand ? clamp(lv.sand(x, z, h)) : smooth(1.6, 0.5, h);
       // river shingle, only here and there on the inside of bends
       if (wy > 0.001 || this.rivers.length) {
-        const shore = wy > 0 ? smooth(0.42, 0.1, h - wy) : 0;
+        let shore = wy > 0 ? smooth(0.42, 0.1, h - wy) : 0;
+        if (shore > 0) { // fades out where the river's reach ends, so that no steps show
+          let n = 0;
+          for (let b = -3; b <= 3; b += 3) for (let a = -3; a <= 3; a += 3) if (this.W[clamp(j + b, 0, SIZE - 1) * SIZE + clamp(i + a, 0, SIZE - 1)] > 0) n++;
+          shore *= smooth(5, 9, n);
+        }
         sand = Math.max(sand, shore * smooth(0.35, 0.6, noise2(x * 0.06 + 4, z * 0.06 + 40)));
       }
       const len = clamp(0.35 + 0.75 * (fbm(x * 0.045 + 50, z * 0.045, 3) - 0.25) * 1.5);
@@ -273,6 +303,91 @@ export class Land {
     return this.C[(j * SIZE + i) * 4 + c] / 255;
   }
 
+  /** How much a spot belongs to a field, 0..1. Fields are polygons or tilted ellipses. */
+  #inField(f, x, z) {
+    if (f.pts) {
+      const d = polyDist([...f.pts, f.pts[0]], x, z, this._o).d * (inPoly(f.pts, x, z) ? 1 : -1);
+      return smooth(-(f.soft ?? 0.6), f.soft ?? 0.6, d + (noise2(x * 0.3, z * 0.3) - 0.5) * (f.soft ?? 0.6) * 1.6);
+    }
+    const c = Math.cos(f.yaw || 0), s = Math.sin(f.yaw || 0), dx = x - f.x, dz = z - f.z, soft = f.soft ?? 0.45;
+    const q = Math.hypot((dx * c - dz * s) / f.r, (dx * s + dz * c) / (f.rz ?? f.r));
+    return smooth(1 + soft * 0.3, 1 - soft * 0.7, q + (noise2(x * 0.16 + f.x, z * 0.16) - 0.5) * soft * 1.7);
+  }
+
+  /** Colour, length and flowers of the turf: first what soil and water make of it, then what people did. */
+  #paint() {
+    const lv = this.level, Y = SEASONS[lv.season || 'summer'], N = PAINT_N;
+    const P = (this.P = new Uint8Array(N * N * 4)), F = (this.F = new Uint8Array(SIZE * SIZE * 4));
+    const kinds = { wet: root(Y.wet), dry: root(Y.dry), lawn: root(Y.lawn), long: root(Y.long) };
+    const over = (k, c, a) => { // premultiplied, one layer over the other
+      for (let i = 0; i < 3; i++) P[k + i] = P[k + i] * (1 - a) + 255 * c[i] * a;
+      P[k + 3] = P[k + 3] * (1 - a) + 255 * a;
+    };
+    const length = (i, v, w) => { const k = i * 4, dirt = this.C[k] / 255; if (this.C[k + 3] > 6) this.C[k + 3] = lerp(this.C[k + 3], 255 * v * (1 - dirt), w); };
+    const bloom = (i, col, share, flat = 0) => { const k = i * 4; for (let q = 0; q < 3; q++) F[k + q] = 255 * col[q]; F[k + 3] = Math.round(clamp(share) * 126) + (flat ? 129 : 0); };
+    const flowers = Y.flowers.map((f) => f.col.map(root)), cell = 24;
+    const mean = (x, z) => (this.height(x + 9, z) + this.height(x - 9, z) + this.height(x, z + 9) + this.height(x, z - 9)) / 4;
+    for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
+      const x = i + 0.5 - HALF, z = j + 0.5 - HALF, n = j * SIZE + i, h = this.H[n], wy = this.W[n];
+      const big = noise2(x * 0.021 + 31, z * 0.021 + 9), mid = noise2(x * 0.062 + 5, z * 0.062 + 71), knoll = clamp((h - mean(x, z)) * 0.9, -1, 1);
+      const bank = wy > 0.01 ? smooth(2.2, 0.5, h - wy) : 0;
+      const wet = clamp(smooth(0.18, 0.6, -knoll + (mid - 0.5) * 0.9) + bank * smooth(0.35, 0.65, big));
+      const dry = smooth(0.22, 0.62, knoll + (mid - 0.5) * 0.9);
+      const lawn = smooth(0.60, 0.74, big * 0.7 + mid * 0.3) * (1 - wet), long = smooth(0.42, 0.28, big * 0.75 + mid * 0.25) * (1 - dry);
+      const put = [['lawn', lawn * 0.6, 0.16], ['long', long * 0.62, 0.95], ['dry', dry * 0.6, 0.3], ['wet', wet * 0.55, 0.8]];
+      for (const [k, a, len] of put) {
+        if (a < 0.02) continue;
+        for (let q = 0; q < 4; q++) over(((j * 2 + (q >> 1)) * N + i * 2 + (q & 1)) * 4, kinds[k], a);
+        length(n, len, a * 1.4 > 1 ? 1 : a * 1.4);
+      }
+      // each patch of meadow has its own flower, many have none
+      if (flowers.length) {
+        let best = 1e9, id = 0;
+        const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+          const u = cx + a, v = cz + b, px = (u + noise2(u * 7.3 + 100, v * 3.1 + 50)) * cell, pz = (v + noise2(u * 2.9 + 20, v * 8.7 + 80)) * cell, d = Math.hypot(px - x, pz - z);
+          if (d < best) { best = d; id = Math.floor(noise2(u * 5.7 + 300, v * 6.1 + lv.seed) * 997); }
+        }
+        const pick = flowers[id % flowers.length], share = [0, 0.05, 0.12, 0.42, 0, 0.2, 0.08][id % 7] * smooth(cell * 0.75, cell * 0.2, best) * (0.4 + 0.6 * (1 - long * 0.7));
+        bloom(n, pick[pick.length > 1 && mid > 0.5 ? 1 : 0], share);
+      }
+    }
+    // fallen leaves lie under their own trees
+    if (Y.litter) for (const t of this.trees) {
+      const cols = Y.leaves[t.type];
+      if (t.type === 'spruce' || !cols) continue;
+      const R = { oak: 6.5, ash: 4.6, beech: 6.5, thorn: 3.4, birch: 3.4, rowan: 3.4 }[t.type] * t.scale, c = root(cols[Math.floor(t.tint * 97) % cols.length]);
+      this.#around(t.x + R * 0.25, t.z, R * 1.15, N, (k, x, z) => { const d = Math.hypot(x - t.x - R * 0.25, z - t.z) / R + (noise2(x * 0.5, z * 0.5) - 0.5) * 0.7; over(k * 4, c, smooth(1.05, 0.2, d) * 0.62); });
+      this.#around(t.x + R * 0.25, t.z, R * 1.3, SIZE, (k, x, z) => { const d = Math.hypot(x - t.x - R * 0.25, z - t.z) / R; if (d < 1.3) { bloom(k, c, smooth(1.35, 0.3, d) * 0.9, 1); length(k, 0.2, 0.6 * smooth(1.1, 0.5, d)); } });
+    }
+    const spots = this.nooks.flatMap((n) => (n.ground || []).map(([kind, u, v, r, rz = r, yaw = 0]) => { const [x, z] = n.at(u, v); return { kind, x, z, r: r * n.s, rz: rz * n.s, yaw: yaw + n.yaw }; }));
+    for (const f of [...(lv.fields || []), ...spots]) {
+      const V = { ...COVERS[f.kind], ...(Y[f.kind] ? { col: Y[f.kind] } : {}), ...f }, col = root(V.col), alt = V.col2 && root(V.col2), sx = Math.cos(f.along || 0), sz = Math.sin(f.along || 0);
+      const xs = f.pts?.map((p) => p[0]), zs = f.pts?.map((p) => p[1]);
+      const cx = f.pts ? (Math.min(...xs) + Math.max(...xs)) / 2 : f.x, cz = f.pts ? (Math.min(...zs) + Math.max(...zs)) / 2 : f.z;
+      const R = f.pts ? Math.max(Math.max(...xs) - cx, Math.max(...zs) - cz) + 2 : Math.max(f.r, f.rz ?? f.r) * 1.6;
+      this.#around(cx, cz, R, N, (k, x, z) => {
+        const w = this.#inField(f, x, z);
+        if (w < 0.02) return;
+        const s = alt ? smooth(0.35, 0.65, Math.abs((((x * sz + z * sx) / V.stripe) % 1 + 1) % 1 * 2 - 1)) : 0;
+        over(k * 4, alt ? col.map((v, q) => lerp(v, alt[q], s)) : col, w * V.a);
+      });
+      const bc = V.bloom && root(V.bloom[0]);
+      this.#around(cx, cz, R, SIZE, (k, x, z) => {
+        const w = this.#inField(f, x, z);
+        if (w < 0.05) return;
+        length(k, V.len, w);
+        if (bc) bloom(k, bc, w * V.bloom[1]); else if (V.a > 0.7 || w > 0.6) F[k * 4 + 3] = 0;
+      });
+    }
+  }
+
+  /** Calls fn(index, x, z) for the cells of an n×n map around a point. */
+  #around(cx, cz, R, n, fn) {
+    const q = n / SIZE, lo = (v) => Math.max(0, Math.floor((v - R + HALF) * q)), hi = (v) => Math.min(n - 1, Math.ceil((v + R + HALF) * q));
+    for (let j = lo(cz); j <= hi(cz); j++) for (let i = lo(cx); i <= hi(cx); i++) fn(j * n + i, (i + 0.5) / q - HALF, (j + 0.5) / q - HALF);
+  }
+
   // ---- objects -----------------------------------------------------------------
 
   /** Is this spot free of water, paths, walls and the goal? */
@@ -292,17 +407,24 @@ export class Land {
     }
     for (const h of this.houses) if (Math.hypot(x - h.x, z - h.z) < 7 + r) return false;
     for (const b of this.bridges) if (Math.hypot(x - b.x, z - b.z) < b.len * 0.75 + r) return false;
+    for (const n of this.nooks) if (Math.hypot(x - n.x, z - n.z) < n.r * n.s + r) return false;
+    for (const f of this.level.fields || []) if (f.clear && this.#inField(f, x, z) > 0.1) return false;
     for (const s of this.level.keep || []) if (Math.hypot(x - s[0], z - s[1]) < s[2] + r) return false;
     return true;
   }
 
   #scatter() {
     const rng = this.rng, lv = this.level;
-    const treeR = { oak: 3.4, ash: 2.6, thorn: 1.9, spruce: 2.2, birch: 1.9 };
+    const treeR = { oak: 3.4, ash: 2.6, thorn: 1.9, spruce: 2.2, birch: 1.9, rowan: 2, beech: 3.3, apple: 2.2 };
     const addTree = (t) => {
       const y = this.height(t.x, t.z);
       this.trees.push({ rot: rng() * TAU, scale: 1, tint: rng(), ...t, y });
     };
+    for (const n of this.nooks) {
+      for (const [type, u, v, scale = 1] of n.trees || []) { const [x, z] = n.at(u, v); addTree({ type, x, z, scale }); }
+      for (const [u, v, r, sy = 0.75] of n.rocks || []) { const [x, z] = n.at(u, v); this.rocks.push({ x, z, y: this.height(x, z), r, sy, rot: rng() * TAU, v: rng.int(0, 3) }); }
+      for (const [kind, u, v, scale = 1] of n.shrubs || []) { const [x, z] = n.at(u, v); this.shrubs.push({ kind, x, z, y: this.height(x, z), scale, rot: rng() * TAU, soft: 1 }); }
+    }
     for (const t of lv.trees || []) {
       if (!t.n) { addTree(t); continue; }
       const types = [].concat(t.type);
@@ -360,6 +482,12 @@ export class Land {
         const u = rng.range(-1, 1), v = rng.range(-1, 1) * (h.d / 2 + 0.1), px = u * (h.w / 2 + 0.2);
         this.shrubs.push({ kind: 'heather', x: h.x + px * c + v * s, z: h.z - px * s + v * c, y: y + 3.95 - Math.abs(u) * 1.75, scale: rng.range(0.28, 0.5), rot: rng() * TAU, soft: 1, roof: 1 });
       }
+    }
+    // hedge banks: bushes along the top of a low wall
+    for (const w of this.walls) if (w.style === 'bank') for (let i = 0; i < w.pts.length; i++) for (let k = 0; k < 2; k++) {
+      const [ax, az] = w.pts[i], [bx, bz] = w.pts[Math.min(i + 1, w.pts.length - 1)], x = lerp(ax, bx, k / 2) + rng.range(-0.25, 0.25), z = lerp(az, bz, k / 2) + rng.range(-0.25, 0.25);
+      if (rng() < 0.1) continue;
+      this.shrubs.push({ kind: 'hedge', x, z, y: this.height(x, z) + 0.35, scale: rng.range(0.62, 1.0), rot: rng() * TAU, soft: 1 });
     }
     // the mower and the sheep never reach the foot of a wall
     for (const w of this.walls) for (let i = 0; i < w.pts.length - 1; i++) {
@@ -440,7 +568,7 @@ export class Land {
       seg(J, ...A, ...B, 0.1); // a dog simply jumps off
     }
     for (const t of this.trees) {
-      const r = { oak: 0.75, ash: 0.45, thorn: 0.35, spruce: 0.4, birch: 0.25 }[t.type] * t.scale;
+      const r = { oak: 0.75, ash: 0.45, thorn: 0.35, spruce: 0.4, birch: 0.25, rowan: 0.25, beech: 0.65, apple: 0.3 }[t.type] * t.scale;
       circle(S, t.x, t.z, r + 0.1);
       circle(D, t.x, t.z, r);
     }
@@ -454,7 +582,7 @@ export class Land {
     const big = this.rocks.filter((r) => r.r > 0.9 && !r.wet);
     big.forEach((a, i) => { for (const b of big.slice(i + 1)) if (Math.hypot(a.x - b.x, a.z - b.z) < a.r + b.r + 1.4) for (const F of [S, D]) seg(F, a.x, a.z, b.x, b.z, Math.min(a.r, b.r) * 0.8); });
     for (const s of this.shrubs) if (s.kind === 'gorse' && !s.soft) circle(S, s.x, s.z, s.scale * 0.75);
-    for (const p of lv.solids || []) { circle(S, p[0], p[1], p[2]); circle(D, p[0], p[1], p[2]); }
+    for (const [x, z, r, x2 = x, z2 = z] of this.solids) { seg(S, x, z, x2, z2, r); seg(D, x, z, x2, z2, r); }
     for (const h of this.houses) {
       const c = Math.cos(h.yaw || 0), s = Math.sin(h.yaw || 0), r = h.w / 2, e = h.d / 2 - r;
       const A = [h.x - s * e, h.z - c * e], B = [h.x + s * e, h.z + c * e];

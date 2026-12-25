@@ -10,6 +10,7 @@ let paint;
 /** Vertex-coloured material with painterly mottling; aGlow lights up at night. */
 export function paintMaterial() {
   paint ||= patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'paint', {
+    snow: 1,
     vPars: 'attribute float aGlow; varying float vGlow;', vBegin: 'vGlow = aGlow;',
     fPars: 'varying float vGlow; uniform vec4 uGradeN;',
     fColor: /* glsl */ `
@@ -65,7 +66,7 @@ function cottage(h, land, rng) {
   }
   for (let i = 0; i < seg; i++) for (let k = 0; k < prof.length - 1; k++) b.quad(rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1]);
   for (const [r, s] of [[rows[0], -1], [rows[seg], 1]]) {
-    const c = b.vert([0, H, s * (d + 0.33)], [0, 0, s], roof.map((v) => v * 0.6));
+    const c = b.vert([0, H, s * (d + 0.33)], [0, 0, s], roof.map((v) => v * 0.85));
     for (let k = 0; k < r.length - 1; k++) b.tri(r[k], r[k + 1], c);
   }
   // chimneys, windows, the half door
@@ -139,7 +140,7 @@ export class Buildings {
           post(x, z);
           if (k < n) {
             const x2 = lerp(ax, bx, (k + 1) / n), z2 = lerp(az, bz, (k + 1) / n), y = land.height(x, z), y2 = land.height(x2, z2);
-            for (const q of [0.35, 0.72, 1.06]) rail(x, y + q + rng.range(-0.03, 0.03), z, x2, y2 + q + rng.range(-0.03, 0.03), z2);
+            for (const q of [0.35, 0.72, 1.06]) if (w.style === 'wire') rail(x, y + q, z, x2, y2 + q, z2, 0.012); else rail(x, y + q + rng.range(-0.03, 0.03), z, x2, y2 + q + rng.range(-0.03, 0.03), z2);
           }
         }
       }

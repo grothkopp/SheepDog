@@ -93,11 +93,11 @@ function leaf(g, x, y, len, wid, a, fill) {
 
 /**
  * A clump of foliage for one card. RGB is brightness (tinted per tree), alpha is the cut-out.
- * kinds: leaf, needle, gorse, heather
+ * kinds: leaf, needle, twig, gorse, heather, hedge. `look` is what the season makes of it.
  */
-export function makeFoliageTexture(kind, size = 256) {
+export function makeFoliageTexture(kind, look, size = 256) {
   const [c, g] = canvas(size);
-  const rng = makeRng({ leaf: 11, needle: 12, gorse: 13, heather: 14 }[kind]);
+  const rng = makeRng({ leaf: 11, needle: 12, gorse: 13, heather: 14, twig: 15, hedge: 16 }[kind]);
   const R = size / 2;
   const grey = (v) => { const k = Math.floor(clamp(v, 0, 255)); return `rgb(${k},${k},${k})`; };
   if (kind === 'leaf') {
@@ -113,9 +113,30 @@ export function makeFoliageTexture(kind, size = 256) {
       leaf(g, R + x * R * 0.8, R + y * R * 0.5 + Math.abs(x) * 26, rng.range(26, 44), 4.5,
         x * 1.0 + rng.range(-0.35, 0.35), grey(120 + 100 * t + rng.range(-20, 20)));
     }
+  } else if (kind === 'twig') {
+    // bare winter branches, forking outwards
+    g.lineCap = 'round';
+    const fork = (x, y, a, l, w) => {
+      const X = x + Math.cos(a) * l, Y = y + Math.sin(a) * l;
+      g.strokeStyle = grey(rng.range(120, 215)); g.lineWidth = w;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo((x + X) / 2 + rng.range(-6, 6), (y + Y) / 2 + rng.range(-6, 6), X, Y); g.stroke();
+      if (w > 1.9) for (let k = 0; k < 3; k++) { const t = rng.range(0.35, 1); fork(x + (X - x) * t, y + (Y - y) * t, a + rng.range(-0.95, 0.95), l * rng.range(0.55, 0.85), w * 0.66); }
+    };
+    for (let i = 0; i < 5; i++) fork(R + rng.range(-14, 14), R + rng.range(-14, 14), (i / 5) * TAU + rng.range(-0.4, 0.4), R * 0.42, 6.5);
+  } else if (kind === 'hedge') {
+    const tone = { spring: ['#4f8228', '#6a9c34', '#3a6a22', '#86ae44'], fuchsia: ['#3f6c28', '#558234', '#2f5a22', '#4a7630'], autumn: ['#8a5a24', '#a8742c', '#6c6424', '#c08a34'], winter: ['#5a4838', '#6c5644', '#4a3a30', '#7a6450'] }[look] || ['#3f7024', '#58882c', '#2f5a1e', '#6f9a38'];
+    for (let i = 0; i < 170; i++) {
+      const a = rng() * TAU, r = R * 0.78 * Math.sqrt(rng());
+      leaf(g, R + Math.cos(a) * r, R + Math.sin(a) * r, look === 'winter' ? rng.range(26, 44) : rng.range(18, 30), look === 'winter' ? 2.2 : rng.range(6, 11), rng() * TAU, rng.pick(tone));
+    }
+    const drops = { fuchsia: ['#d8243c', '#b41c4c', '#e84860'], autumn: ['#c8281c', '#a81c1c'], winter: ['#c02a20'], spring: ['#fbf6ee', '#ffffff'] }[look] || ['#f4eee4'];
+    for (let i = 0; i < (look === 'fuchsia' ? 34 : 38); i++) { const a = rng() * TAU, r = R * 0.74 * Math.sqrt(rng()); g.fillStyle = rng.pick(drops); g.beginPath(); g.ellipse(R + Math.cos(a) * r, R + Math.sin(a) * r, 3.6, look === 'fuchsia' ? 7.5 : 3.8, 0, 0, TAU); g.fill(); }
   } else {
     // upright sprigs: dark green below, blossom packed along the upper part
-    const gorse = kind === 'gorse', blossom = gorse ? ['#f2ae14', '#ffc62a', '#d98f0a', '#ffd84e'] : ['#a45fa6', '#c387c2', '#8d4d93', '#d7a3d2'];
+    const gorse = kind === 'gorse', blossom = gorse ? ['#f2ae14', '#ffc62a', '#d98f0a', '#ffd84e'] : {
+      green: ['#5c6c34', '#6e7a3e', '#4c5c2c', '#80864a'], bud: ['#7c6a5c', '#a07a90', '#6a6a3c', '#b48cac'], faded: ['#9a6a5c', '#b08470', '#7c5248', '#c09a80'], brown: ['#7a5444', '#8c6450', '#64443a', '#9c7860'],
+    }[look] || ['#a45fa6', '#c387c2', '#8d4d93', '#d7a3d2'];
+    const share = gorse ? look ?? 1 : 1;
     const green = gorse ? ['#2c4a1c', '#3a5c24', '#223c16'] : ['#46552c', '#57523a', '#3a4a28'];
     const sprigs = gorse ? 34 : 40;
     for (let i = 0; i < sprigs; i++) {
@@ -126,6 +147,7 @@ export function makeFoliageTexture(kind, size = 256) {
       for (let k = from; k < 1; k += gorse ? 0.055 : 0.045) {
         const [x, y] = at(k), w = (1.15 - k) * (gorse ? 11 : 9);
         for (const o of [-1, 1]) {
+          if (share < 1 && rng() > share) continue;
           g.fillStyle = rng.pick(blossom);
           g.beginPath();
           g.ellipse(x + o * w * rng.range(0.3, 1), y + rng.range(-3, 3), gorse ? rng.range(4, 7) : rng.range(3, 5), gorse ? rng.range(4, 8) : rng.range(4, 7), o * 0.7, 0, TAU);

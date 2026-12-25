@@ -99,7 +99,7 @@ export class Game {
     this.bailey = this.mate && new Pip(this.mate, '#6b3a1e');
     if (this.bailey) w.scene.add(this.bailey.group);
     this.help = {};
-    for (const s of this.flock.sheep) s.tint = [...(s.dark ? FACE.dark : FACE.light), s.mark];
+    for (const s of this.flock.sheep) s.tint = [...(s.dark ? FACE.dark : FACE.light), 0];
     this.herd = new Herd(sheepBody([0.082, 0.07, 0.06][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
     this.herdFar = new Herd(sheepBody([0.12, 0.105, 0.095][this.quality]), this.flock.sheep, RIGS.sheep, { sheep: true });
     w.scene.add(this.herd.mesh, this.herdFar.mesh, this.ring);
