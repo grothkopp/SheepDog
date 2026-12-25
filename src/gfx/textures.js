@@ -173,6 +173,43 @@ export function makeFoliageTexture(kind, look, size = 256) {
   return t;
 }
 
+/** Tiling sea foam. r: the white lace between bubbles, torn open here and there, g: soft patches. */
+export function makeFoamTexture(size = 256) {
+  const rng = makeRng(41), data = new Uint8Array(size * size * 4);
+  const web = (cells) => { // cell walls: where the two nearest seeds are equally far away
+    const s = Float32Array.from({ length: cells * cells * 2 }, () => rng()), out = new Float32Array(size * size);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const wx = Math.sin((y / size) * TAU * 3) * 0.16 + Math.sin(((x + 2 * y) / size) * TAU * 2) * 0.12, wy = Math.sin((x / size) * TAU * 4 + 1) * 0.16;
+      const u = (x / size) * cells + wx, v = (y / size) * cells + wy, i = Math.floor(u), j = Math.floor(v);
+      let a = 9, b = 9;
+      for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) {
+        const k = (((j + q + cells) % cells) * cells + ((i + p + cells) % cells)) * 2, d = Math.hypot(i + p + s[k] - u, j + q + s[k + 1] - v);
+        if (d < a) { b = a; a = d; } else if (d < b) b = d;
+      }
+      out[y * size + x] = b - a;
+    }
+    return out;
+  };
+  const soft = (cells) => {
+    const g = Float32Array.from({ length: cells * cells }, () => rng());
+    return (x, y) => { const u = (x / size) * cells, v = (y / size) * cells, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b), G = (p, q) => g[((j + q) % cells) * cells + ((i + p) % cells)]; return (G(0, 0) * (1 - s) + G(1, 0) * s) * (1 - t) + (G(0, 1) * (1 - s) + G(1, 1) * s) * t; };
+  };
+  const A = web(7), B = web(17), P = soft(4), Q = soft(9), R = soft(23);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const k = y * size + x, patch = P(x, y) * 0.5 + Q(x, y) * 0.32 + R(x, y) * 0.18, wide = 0.10 + 0.34 * clamp((patch - 0.35) * 2.6);
+    const lace = Math.max(1 - A[k] / wide, (1 - B[k] / (wide * 1.1)) * 0.75) * clamp((patch - 0.22) * 3.4);
+    data[k * 4] = 255 * clamp(lace); data[k * 4 + 1] = 255 * clamp((patch - 0.2) / 0.6); data[k * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Soft round sprite for smoke, spray, dust. */
 export function makePuffTexture(size = 64) {
   const [c, g] = canvas(size);

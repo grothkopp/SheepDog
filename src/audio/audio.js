@@ -383,7 +383,7 @@ export class Audio {
       let shore = 0;
       if (this.level.coast) shore = 1 - clamp((this.level.coast(focus.x, focus.z) + 6) / 110);
       const sw = 0.5 + 0.5 * Math.sin(now * 0.72 + Math.sin(now * 0.13) * 2), hiss = Math.max(0, Math.sin(now * 0.72 - 0.9 + Math.sin(now * 0.13) * 2));
-      set(this.sea1.g.gain, shore * (0.10 + 0.22 * sw), 0.5); set(this.sea2.g.gain, shore * shore * 0.10 * hiss * hiss, 0.4);
+      set(this.sea1.g.gain, shore * (0.12 + 0.27 * sw), 0.5); set(this.sea2.g.gain, shore * shore * 0.15 * hiss * hiss, 0.4);
       let r = 0;
       for (const v of L.rivers) for (let i = 0; i < v.pts.length; i += 2) { const d = Math.hypot(v.pts[i][0] - focus.x, v.pts[i][1] - focus.z); r = Math.max(r, 1 - d / 58); }
       this.brookNear = r;

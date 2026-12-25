@@ -19,6 +19,11 @@ const cliff = (d, land, x, z) => {
   const s = smooth(-5.5, 0.5, e);
   return lerp(-7, lip, s * 0.86 + 0.14 * smooth(-1.5, 1.2, e));
 };
+/** Sea stack: a pillar the waves have cut off, grass on its head. `low` ones are skerries, awash in every swell. */
+const stack = (x, z, cx, cz, r, top) => {
+  const a = Math.atan2(z - cz, x - cx), e = r * (1 + 0.22 * Math.sin(a * 3 + cx) + 0.12 * Math.sin(a * 5 + cz)) - Math.hypot(x - cx, z - cz) + (noise2(x * 0.3, z * 0.3) - 0.5) * 2;
+  return lerp(-7, top + (noise2(x * 0.16, z * 0.16) - 0.5) * top * 0.35, smooth(-3.5, 0.8, e));
+};
 const box = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 
 const meadow = {
@@ -100,6 +105,7 @@ const cliffs = {
     h -= smooth(60, -70, x) * 2.5;
     h += smooth(58, 210, x + z * 0.12) * (18 + 60 * ridged(x * 0.008, z * 0.008 + 3, 5));   // mountain flank in the east
     h = cliff(this.coast(x, z), h, x, z);
+    h = Math.max(h, stack(x, z, -92, 2, 7.5, 17), stack(x, z, -106, 14, 4, 9), stack(x, z, -84, 22, 3.2, 1.3), stack(x, z, -98, 92, 5, 12), stack(x, z, -88, 104, 3, 1.1), stack(x, z, 2, -146, 6, 14), stack(x, z, 16, -152, 3, 1.2));
     const isle = (cx, cz, r, a) => a * smooth(r, r * 0.15, Math.hypot(x - cx, (z - cz) * 1.3) + rough(x, z) * 2);
     h = Math.max(h, -7 + isle(-250, -330, 90, 34) + isle(-130, -430, 60, 22) + isle(-320, -120, 40, 16));
     h = Math.max(h, -8 + smooth(150, 480, x * 0.9 - z * 0.6 - 60) * 190 * ridged(x * 0.0044 + 2, z * 0.0044, 5) * smooth(90, 260, -z));
@@ -242,12 +248,13 @@ const strand = {
     const isle = lerp(-5, 6.5 + (fbm(x * 0.03, z * 0.03 + 7, 3) - 0.5) * 5, smooth(46, 26, i));
     const bar = Math.abs(x + 2 - 9 * Math.sin(z * 0.045)) + (noise2(x * 0.07, z * 0.07) - 0.5) * 5;
     const spit = lerp(-4, 0.95 + (noise2(x * 0.05, z * 0.05) - 0.5) * 0.4, smooth(30, 9, bar)) - smooth(30, 60, z) * 20 - smooth(-88, -112, z) * 20;
-    h = Math.max(h, isle, spit);
+    h = Math.max(h, isle, spit, stack(x, z, 50, -40, 5, 1.5), stack(x, z, 60, -47, 2.6, 0.9)); // the seals have a rock of their own
     const far = (cx, cz, r, a, q) => a * smooth(r, r * 0.1, Math.hypot(x - cx, (z - cz) * 1.6)) * (0.35 + 0.9 * ridged(x * 0.009 + q, z * 0.009, 4));
     return Math.max(h, -6 + far(-190, -400, 170, 90, 1) + far(150, -470, 150, 70, 5) + far(330, -250, 90, 46, 9) + far(-360, -160, 80, 40, 3));
   },
   heather: (x, z) => smooth(80, 120, z) * 0.6 + smooth(12, 4, Math.hypot(x - 14, z + 100)) * 0.7,
-  sand: (x, z, h) => smooth(2.7, 1.7, h + (noise2(x * 0.12, z * 0.12) - 0.5) * 1.6),
+  sand: (x, z, h) => smooth(2.7, 1.7, h + (noise2(x * 0.12, z * 0.12) - 0.5) * 1.6) * smooth(11, 13, Math.hypot(x - 54, z + 43)),
+  bare: (x, z) => smooth(13, 11, Math.hypot(x - 54, z + 43)),
   // the road runs out onto the sand; a branch to the cottage, from there down to the boats; over the bar to the chapel
   paths: [
     { pts: [[42, 164], [30, 130], [24, 96], [6, 70], [2, 44], [-2, 28], [-3, 2]], fade: [0, 12] },
@@ -289,7 +296,7 @@ const strand = {
   sheep: [{ x: 0, z: 62, n: 20, r: 12 }, { x: -46, z: 52, n: 14, r: 9 }, { x: 40, z: 46, n: 12, r: 8 }, { x: -24, z: 22, n: 6, r: 6 }, { x: 68, z: 60, n: 3, r: 3 }],
   dog: [16, 84],
   hares: [[-60, 60], [70, 78]],
-  life: { gulls: 12, crows: 0, larks: 1, seals: [[64, -18], [67, -14], [-62, -20], [60, -22]], waders: 14, boat: [70, -130], butterflies: 0 },
+  life: { gulls: 12, crows: 0, larks: 1, seals: [[48.5, -41], [51.5, -39], [50.5, -42.5], [84, -58]], waders: 14, boat: [70, -130], butterflies: 0 },
 };
 
 /** The big one: six cottages' worth of fields on a headland, and a second dog to help. */
@@ -300,6 +307,7 @@ const ceann = {
     let h = 19 + (fbm(x * 0.011 + 41, z * 0.011, 3) - 0.5) * 8 + (fbm(x * 0.05, z * 0.05, 2) - 0.5) * 0.9;
     h += smooth(-40, -120, z) * 3 - smooth(-20, -80, x) * 2 + smooth(82, 220, x) * (14 + 62 * ridged(x * 0.007 + 9, z * 0.007, 5));
     h = cliff(this.coast(x, z), h, x, z);
+    h = Math.max(h, stack(x, z, -114, 6, 7, 15), stack(x, z, -104, -8, 3.4, 1.4), stack(x, z, -74, -78, 6, 13), stack(x, z, -84, -66, 3, 1.1), stack(x, z, -116, 74, 4, 8), stack(x, z, 30, -174, 5.5, 12));
     const isle = (cx, cz, r, a) => a * smooth(r, r * 0.15, Math.hypot(x - cx, (z - cz) * 1.3) + rough(x, z) * 2);
     h = Math.max(h, -7 + isle(-170, -330, 70, 26) + isle(-90, -390, 36, 14) + isle(-310, -100, 60, 20));
     return Math.max(h, -8 + smooth(150, 480, x * 0.9 - z * 0.6 - 60) * 180 * ridged(x * 0.0045 + 11, z * 0.0045, 5) * smooth(90, 270, -z));

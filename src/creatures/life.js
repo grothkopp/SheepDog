@@ -5,6 +5,7 @@ import { G, patch, shared, FOG_VERTEX_PARS, FOG_FRAGMENT_PARS } from '../gfx/glo
 import { Builder, rgb } from '../gfx/geo.js';
 import { paintMaterial } from '../world/buildings.js';
 import { Land } from '../world/land.js';
+import { swellAt } from '../world/shore.js';
 import { MOODS } from '../levels/moods.js';
 import { SEASONS } from '../levels/seasons.js';
 import { Herd, RIGS } from './herd.js';
@@ -327,7 +328,7 @@ export class Life {
     }
     for (const s of this.seals || []) {
       const h = land.height(s.x, s.z), t = this.time + s.bob;
-      s.y = h > -0.15 ? h : -0.27 + Math.sin(t * 0.9) * 0.07 - smooth(0.75, 1, Math.sin(t * 0.13)) * 0.9;
+      s.y = h > -0.15 ? h : -0.2 + swellAt(s.x, s.z, G.uTime.value) * 0.8 - smooth(0.75, 1, Math.sin(t * 0.13)) * 0.9;
       s.pitch = h > -0.15 ? 0 : 0.18;
       s.heading += Math.sin(t * 0.21) * dt * 0.12;
     }
@@ -342,7 +343,9 @@ export class Life {
       if (Math.abs(nx) > 270 || (c && c(nx, b.position.z) > -14)) this.tack = -way;
       this.course = lerp(this.course ?? 0, this.tack > 0 ? 0 : Math.PI, damp(0.16, dt));
       b.position.x += Math.cos(this.course) * dt * 0.8; b.position.z -= Math.sin(this.course) * dt * 0.8 * this.tack;
-      b.rotation.set(Math.sin(this.time * 0.7) * 0.05 + 0.1, this.course, Math.sin(this.time * 0.9) * 0.035); b.position.y = Math.sin(this.time * 0.8) * 0.12 - 0.15; }
+      // rides the same swell the water shows
+      const T = G.uTime.value, X = b.position.x, Z = b.position.z, y = (u) => swellAt(X + Math.cos(this.course) * u, Z - Math.sin(this.course) * u, T);
+      b.rotation.set(Math.sin(this.time * 0.7) * 0.05 + 0.12, this.course, clamp((y(4) - y(-4)) / 8, -0.2, 0.2)); b.position.y = y(0) - 0.25; }
     if (this.rain) { const v = this.world.sky.now.rain; this.rainU.uRain.value = v; this.rain.visible = v > 0.02; }
     if (this.flakes) { const v = this.world.sky.now.flakes; this.snowU.uFall.value = v; this.flakes.visible = v > 0.02; }
     const dry = this.world.sky.now.rain < 0.3;

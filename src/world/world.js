@@ -23,7 +23,7 @@ export class World {
     const L = this.land, mid = level.goal;
     this.sky.mistBase = level.coast ? 1 : Math.min(L.height(mid.x, mid.z), L.height(...level.dog)) - 2.5;
     this.ground = new Ground(L, quality);
-    this.water = new Water(L, this.ground, this.sky);
+    this.water = new Water(L, this.ground, this.sky, quality);
     this.plants = new Plants(L);
     this.stones = new Stones(L);
     this.buildings = new Buildings(L);
@@ -60,6 +60,7 @@ export class World {
       o.skeleton?.dispose();
     });
     for (const k of ['tDirt', 'tCover', 'tPaint', 'tBloom', 'tHeight', 'tWater', 'tTrail']) this.ground.uniforms[k].value.dispose();
+    this.water.uniforms.tShore?.value.dispose();
     this.sky.sun.dispose();
   }
 }

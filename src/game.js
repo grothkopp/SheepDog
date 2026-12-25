@@ -15,12 +15,13 @@ import { Audio } from './audio/audio.js';
 import { Rig } from './camera.js';
 import { Input } from './input.js';
 import { UI } from './ui/ui.js';
+import { Screen } from './gfx/screen.js';
 import { Ease } from './ease.js';
 import { store, save } from './ui/store.js';
 import { LEVELS, byId } from './levels/index.js';
 import { clamp, damp, lerp, smooth, noise2 } from './core.js';
 
-const PIXELS = [1.0, 1.5, 2.0]; // device pixel ratio caps per quality
+const PIXELS = [1.25, 2, 3]; // drawn pixels per point, at most, before ease.js takes some away; the display gets all it has
 const MOVE = { direct: 'nudge', finger: 'move', stick: 'stick' };
 
 export class Game {
@@ -30,12 +31,14 @@ export class Game {
     this.debug = params.has('debug');
     this.showTour = params.has('tour');
     if (this.debug) { this.G = G; this.snapshot = (kind) => this.#photo(kind, this.life.spots.find((s) => s.kind === kind)?.a); }
+    // an iPhone never admits to more than 4 cores, so 4 is no sign of weakness
     const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4;
-    this.quality = store.quality ?? (params.has('q') ? Number(params.get('q')) : coarse ? (cores >= 6 ? 1 : 0) : 2);
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.quality = store.quality ?? (params.has('q') ? Number(params.get('q')) : coarse ? (cores >= 4 ? 1 : 0) : 2);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.screen = new Screen(this.renderer); // smooths the edges and brings the picture to full size
     this.ease = new Ease(this.debug ? 0 : store.ease);
     this.scale = this.ease.now[0]; // dynamic resolution
     this.rig = new Rig(innerWidth / innerHeight);
@@ -45,7 +48,7 @@ export class Game {
     this.pickAt = { x: 0, z: 0 };
     this.ui = new UI({
       play: (id) => this.play(id), pause: () => this.pause(), resume: () => this.resume(), restart: () => this.play(this.world.level.id, false), map: () => this.toTitle(),
-      stay: () => { this.ui.show('play'); this.state = 'play'; this.staying = true; }, bark: () => this.bark(), settings: () => this.settings(), quality: () => this.quality,
+      stay: () => { this.ui.show('play'); this.state = 'play'; this.staying = true; }, bark: () => this.bark(), settings: () => this.settings(), quality: () => this.quality, picture: () => ({ ...this.screen.size, fps: Math.round(1 / this.ease.dt) }),
       halt: (v) => { this.halted = v; }, lookAtStray: () => this.lookAtStray(),
     });
     this.input = new Input(canvas, {
@@ -77,8 +80,8 @@ export class Game {
 
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, PIXELS[this.quality]) * this.scale);
-    this.renderer.setSize(w, h, false);
+    const full = Math.min(devicePixelRatio || 1, 3);
+    this.screen.setSize(w, h, this.quality ? full : Math.min(full, 2), Math.min(full, PIXELS[this.quality]) * this.scale, this.quality ? 4 : 2);
     this.rig.cam.aspect = w / h;
     this.rig.near = clamp(h / 390, 0.84, 1); // a little closer on small phones
     this.rig.cam.fov = 36;
@@ -458,7 +461,7 @@ export class Game {
   #photo(kind, a) {
     this.herd.update(); // everybody back into the picture
     this.renderer.shadowMap.needsUpdate = true;
-    const r = this.renderer, W = 480, H = 320, cam = (this.photoCam ||= new THREE.PerspectiveCamera(30, W / H, 0.2, 2300));
+    const W = 480, H = 320, cam = (this.photoCam ||= new THREE.PerspectiveCamera(30, W / H, 0.2, 2300));
     const dist = { hare: 4.2, puffin: 3.2, crow: 4.5, wader: 2.6, heron: 6, seal: 6.5, fox: 6, donkey: 7.5, gull: 5, hooker: 46, starling: 95, pip: 4.4 }[kind] || 6;
     const h = this.land.height.bind(this.land), sun = G.uSunDir.value, best = new THREE.Vector3();
     if (kind === 'rainbow') {
@@ -484,22 +487,14 @@ export class Game {
       cam.lookAt(a.x, a.y + ({ heron: 0.75, donkey: 0.95, hooker: 5, pip: 0.6, hare: 0.28, puffin: 0.35, fox: 0.4, seal: 0.35 }[kind] ?? 0), a.z);
     }
     cam.updateProjectionMatrix();
-    const keep = G.uFocus.value.clone(), pr = r.getPixelRatio(), k = Math.min(1, (innerWidth * pr) / W, (innerHeight * pr) / H);
+    const keep = G.uFocus.value.clone();
     G.uFocus.value.set(a ? a.x : best.x, 0, a ? a.z : best.z, dist);
     if (a && dist < 20) this.world.sky.follow(a.x, a.y, a.z, 24);
     const hero = G.uHero.value.y; G.uHero.value.y = -999;
     this.ring.visible = false;
     const fog = G.uFog.value.clone(); // a clearer view for the picture
     if (a && dist < 20) { G.uFog.value.x *= 0.5; G.uFog.value.z *= 0.2; }
-    r.setViewport(0, 0, (W * k) / pr, (H * k) / pr);
-    r.setScissor(0, 0, (W * k) / pr, (H * k) / pr);
-    r.setScissorTest(true);
-    r.render(this.world.scene, cam);
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    c.getContext('2d').drawImage(this.canvas, 0, this.canvas.height - H * k, W * k, H * k, 0, 0, W, H);
-    r.setScissorTest(false);
-    r.setViewport(0, 0, innerWidth, innerHeight);
+    const c = this.screen.photo(this.world.scene, cam, W, H);
     G.uFocus.value.copy(keep);
     G.uHero.value.y = hero;
     G.uFog.value.copy(fog);
@@ -539,7 +534,7 @@ export class Game {
     this.tick = (this.tick || 0) + 1;
     this.renderer.shadowMap.autoUpdate = this.debug;
     if (this.tick % Math.max(this.quality > 1 ? 1 : 2, this.ease.now[2]) === 0) this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.render(this.world.scene, this.rig.cam);
+    this.screen.render(this.world.scene, this.rig.cam);
   }
 
   /** Resolution, grass and shadows follow what the device can do, see ease.js. */

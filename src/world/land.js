@@ -250,13 +250,14 @@ export class Land {
         return (d.s ?? 0.8) * smooth(d.r, d.r * 0.3, q);
       });
     }
+    const rocky = lv.coast && !lv.sand; // nothing grows within reach of the waves
     for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
       const x = i + 0.5 - HALF, z = j + 0.5 - HALF, k = j * SIZE + i;
       const h = this.H[k], s = this.slope(x, z), wy = this.W[k];
       const wx = (noise2(x * 0.03 + 70, z * 0.03) - 0.5) * 60, wz = (noise2(x * 0.03, z * 0.03 + 70) - 0.5) * 60;
       let heather = lv.heather ? clamp(lv.heather(x + wx * 0.8, z + wz * 0.8)) : 0;
       heather *= smooth(0.42, 0.6, noise2(x * 0.07 + 9, z * 0.07) * 0.6 + noise2(x * 0.23, z * 0.23) * 0.4 + heather * 0.25);
-      let sand = lv.sand ? clamp(lv.sand(x, z, h)) : smooth(1.6, 0.5, h);
+      let sand = lv.sand ? clamp(lv.sand(x, z, h)) : rocky ? 0 : smooth(1.6, 0.5, h);
       // river shingle, only here and there on the inside of bends
       if (wy > 0.001 || this.rivers.length) {
         let shore = wy > 0 ? smooth(0.42, 0.1, h - wy) : 0;
@@ -272,7 +273,7 @@ export class Land {
       C[k * 4] = 255 * dirt;
       C[k * 4 + 1] = 255 * heather;
       C[k * 4 + 2] = 255 * sand;
-      C[k * 4 + 3] = 255 * clamp(len * (1 - dirt) * (1 - sand) * (1 - smooth(0.7, 1.1, s)) * smooth(0.0, 0.25, h - wy));
+      C[k * 4 + 3] = 255 * clamp(len * (1 - dirt) * (1 - sand) * (1 - smooth(0.7, 1.1, s)) * smooth(0.0, 0.25, h - wy) * (rocky ? smooth(2.6, 4, h) : lv.bare ? 1 - lv.bare(x, z) : 1));
     }
   }
 
