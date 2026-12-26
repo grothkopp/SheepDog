@@ -18,6 +18,7 @@ export class Dog {
     this.pressure = 0.4;
     this.hop = 0;            // 0..1 progress of a wall jump
     this.air = 0;
+    this.high = 1.5;         // how high the leap goes
     this.swim = 0;
     this.barkT = 9;
     this.wag = 0;
@@ -100,6 +101,16 @@ export class Dog {
       want = Math.min(want, DOG.trot);
     } else this.skirt = 0;
 
+    // a sheep in the way: a small step aside if that will do, a leap over its back if not
+    if (flock && this.hop <= 0 && want > 1.2 && this.speed > 1) {
+      const e = this.#ahead(flock, this.vx / this.speed, this.vz / this.speed);
+      if (e.over) this.#leap('over');
+      else if (e.side && !(this.run?.live < 0.12)) {
+        const k = e.side * 0.75, l = Math.hypot(1, k), x = dx;
+        dx = (dx - dz * k) / l; dz = (dz + x * k) / l;
+      }
+    }
+
     // water slows, but never stops, a collie
     const depth = land.water(this.x, this.z) - land.ground(this.x, this.z);
     this.swim = lerp(this.swim, depth > 0.25 ? 1 : 0, damp(6, dt));
@@ -123,27 +134,27 @@ export class Dog {
     // over walls and fences in one clean leap
     const wall = Land.field(land.hopField, this.x, this.z, o).d;
     if (this.hop <= 0 && wall < 0.95 && this.speed > 0.8 && this.vx * o.gx + this.vz * o.gz < -0.3) {
-      this.hop = 0.001;
-      const l = this.speed, v = Math.max(l, 5);
-      this.vx *= v / l; this.vz *= v / l;
-      this.events.push('hop');
+      this.#leap('hop');
     }
     if (this.hop > 0) {
       this.hop += dt * 1.9;
       const l = Math.hypot(this.vx, this.vz) || 1, v = Math.max(l, 5.2);
       this.vx *= v / l; this.vz *= v / l;
-      this.air = Math.sin(Math.min(1, this.hop) * Math.PI) * 1.5;
+      this.air = Math.sin(Math.min(1, this.hop) * Math.PI) * this.high;
       if (this.hop >= 1) {
         this.hop = 0;
         this.air = 0;
-        if (wall < 0.3 && wall < 0.95) this.hop = 0.35; // landed on the wall: push off again
+        if (wall < 0.3) this.hop = 0.35; // landed on the wall: push off again
+        else if (flock && !this.twice && this.#under(flock)) { this.hop = 0.3; this.twice = true; } // or in the middle of the flock
       }
-    }
+    } else if (flock) this.#jostle(flock, dt);
 
     if (this.speed > 0.15) {
       const h = Math.atan2(this.vz, this.vx), dh = angleDelta(this.heading, h);
-      this.heading += dh * damp((this.run?.t < 0.3 ? 9 : 4) + this.speed * 0.9, dt);
-      this.turn = lerp(this.turn, clamp(dh * 1.4, -1, 1), damp(6, dt));
+      // the body comes round a little after the feet, never faster than a dog can turn
+      const step = clamp(dh * damp((this.run?.t < 0.3 ? 9 : 4) + this.speed * 0.9, dt), -7.5 * dt, 7.5 * dt), bend = clamp(dh * 0.75 + (step / Math.max(dt, 1e-4)) * 0.07, -1, 1);
+      this.heading += step;
+      this.turn = lerp(this.turn, bend, damp(Math.abs(bend) > Math.abs(this.turn) || bend * this.turn < 0 ? 16 : 4, dt)); // bends at once, straightens slowly
     } else this.turn = lerp(this.turn, 0, damp(5, dt));
     this.phase += dt * (1.5 + this.speed * 2.15) * (this.speed > 0.1 ? 1 : 0);
     const deck = land.ground(this.x, this.z);
@@ -155,6 +166,63 @@ export class Dog {
     const base = this.pose === 'lie' ? 0.10 : this.pose === 'sit' ? 0.05 : lerp(0.55, 1, smooth(1.5, 8.5, this.speed));
     this.pressure = lerp(this.pressure, base, damp(this.pose === 'lie' ? 1.1 : 4, dt));
     this.wag = lerp(this.wag, finished ? 1 : 0, damp(1.5, dt));
+  }
+
+  #leap(kind) {
+    this.hop = 0.001;
+    this.high = kind === 'over' ? 1.32 : 1.5;
+    this.twice = false;
+    const l = this.speed, v = Math.max(l, 5);
+    this.vx *= v / l; this.vz *= v / l;
+    this.events.push(kind);
+  }
+
+  /** What stands in the way in direction x, z: over = close enough in front to jump now, side = pass it to the right (1) or left (-1). */
+  #ahead(flock, x, z) {
+    const v = this.speed, far = 1.2 + v * 0.42, out = this._a || (this._a = {});
+    let best = far;
+    out.over = false; out.side = 0;
+    for (const s of flock.sheep) {
+      const ex = s.x - this.x, ez = s.z - this.z, a = ex * x + ez * z;
+      if (a < 0.3 || a > best) continue;
+      const lat = ez * x - ex * z, w = 0.55 + 0.45 * Math.abs(Math.sin(s.heading) * x - Math.cos(s.heading) * z) * s.size; // half as wide as it stands across
+      if (Math.abs(lat) > w + 0.3) continue;
+      best = a;
+      const run = v - (s.vx * x + s.vz * z); // closing in at
+      out.over = v > 3.6 && run > 1.5 && Math.abs(lat) < w && a < Math.max(1.15, run * 0.27);
+      out.side = v > 4.5 && run > 2 && Math.abs(lat) < w * 0.6 ? 0 : lat > 0 ? -1 : 1; // fast and straight at it: over it goes
+    }
+    return out;
+  }
+  #under(flock) { return flock.sheep.some((s) => Math.hypot(s.x - this.x, s.z - this.z) < 0.7); }
+
+  /** Dog and sheep do not walk through each other: the sheep steps aside, he gives way a little too. */
+  #jostle(flock, dt) {
+    const c = Math.cos(this.heading), n = Math.sin(this.heading), most = 6 * dt;
+    for (const s of flock.sheep) {
+      if (Math.abs(s.x - this.x) > 2 || Math.abs(s.z - this.z) > 2 || s.hop > 0.5) continue;
+      const sc = Math.cos(s.heading), sn = Math.sin(s.heading), half = 0.42 * s.size;
+      for (const o of [0.5, -0.4]) { // shoulders and hips
+        const px = this.x + c * o, pz = this.z + n * o, u = clamp((px - s.x) * sc + (pz - s.z) * sn, -half, half);
+        let ex = s.x + sc * u - px, ez = s.z + sn * u - pz, d = Math.hypot(ex, ez);
+        const gap = 0.3 + 0.36 * s.size - d;
+        if (gap <= 0) continue;
+        if (d < 0.02) { ex = -n; ez = c; d = 1; }
+        ex /= d; ez /= d;
+        const q = Math.min(gap, most), mine = this.speed > 0.3 ? 0.35 : 0;
+        s.x += ex * q * (1 - mine); s.z += ez * q * (1 - mine);
+        this.x -= ex * q * mine; this.z -= ez * q * mine;
+        const into = s.vx * ex + s.vz * ez;
+        if (into < 0.8) { s.vx += ex * (0.8 - into) * 0.5; s.vz += ez * (0.8 - into) * 0.5; }
+      }
+    }
+  }
+
+  /** Two dogs do not stand in one place either; the other one makes room. */
+  apart(q) {
+    if (this.hop > 0 || q.hop > 0) return;
+    const ex = q.x - this.x, ez = q.z - this.z, d = Math.hypot(ex, ez) || 0.01, k = Math.min(1.05 - d, 0.08);
+    if (k > 0) { q.x += (ex / d) * k; q.z += (ez / d) * k; }
   }
 
   /** Running out a push he does not dash into the middle of the flock, which would scatter it, but checks his pace. */

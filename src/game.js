@@ -366,8 +366,8 @@ export class Game {
     const steps = dt > 0.034 ? 2 : 1;
     const mate = this.mate, dogs = mate ? [dog, mate] : dog;
     if (mate && !this.finished) { helper(mate, flock, land, dog, this.help); mate.gaze = flock.strays[0] || flock.main; }
-    for (let i = 0; i < steps; i++) { dog.update(dt / steps, flock, this.finished); mate?.update(dt / steps, flock, this.finished); flock.update(dt / steps, dogs); }
-    for (const q of [].concat(dogs)) for (const e of q.events.splice(0)) if (e === 'hop') { if (q === dog) this.once('hop'); setTimeout(() => this.audio.thud(q.x, q.z), 480); }
+    for (let i = 0; i < steps; i++) { dog.update(dt / steps, flock, this.finished); mate?.update(dt / steps, flock, this.finished); if (mate) dog.apart(mate); flock.update(dt / steps, dogs); }
+    for (const q of [].concat(dogs)) for (const e of q.events.splice(0)) { if (q === dog && e === 'hop') this.once('hop'); setTimeout(() => this.audio.thud(q.x, q.z), 480); }
     if (dog.swim > 0.6 && !this.wasSwim) this.audio.splash(dog.x, dog.z);
     this.wasSwim = dog.swim > 0.4;
 

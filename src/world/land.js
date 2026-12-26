@@ -18,6 +18,12 @@ const SEA_BLOCK = 0.22;             // sheep keep their feet dry above this heig
 
 export { noise2, fbm, ridged };
 
+/** The stones of a circle: [x, z, height, fallen, angle]. */
+export function circleOf(s) {
+  const rng = makeRng(Math.round(Math.abs(s.x) * 31 + Math.abs(s.z) * 7) + s.n);
+  return Array.from({ length: s.n }, (_, i) => { const a = (i / s.n) * TAU + 0.3; return [s.x + Math.cos(a) * s.r, s.z + Math.sin(a) * s.r, rng.range(1.0, 1.7), s.n > 4 && i === 2, a]; });
+}
+
 export class Land {
   constructor(level) {
     this.level = level;
@@ -74,9 +80,15 @@ export class Land {
         this.walls.push({ kind: g.wall || 'fence', style: g.style, pts: [T(...M1), T(...B)], straight: true });
         g.gateA = T(...M0);
         g.gateB = T(...M1);
-        if (g !== this.goal) this.walls.push({ kind: 'gate', pts: [g.gateA, g.gateB], straight: true });
+        
         g.gateMid = [(g.gateA[0] + g.gateB[0]) / 2, (g.gateA[1] + g.gateB[1]) / 2];
         g.out = [nx * c + nz * s, -nx * s + nz * c];
+        // hung on the outside of the wall, so that it can fold back flat against it
+        const off = g.wall === 'wall' ? 0.5 : 0.16, hx = g.gateA[0] + g.out[0] * off, hz = g.gateA[1] + g.out[1] * off, l = Math.hypot(M1[0] - M0[0], M1[1] - M0[1]) - 0.15;
+        const ux = (g.gateB[0] - g.gateA[0]) / (l + 0.15), uz = (g.gateB[1] - g.gateA[1]) / (l + 0.15), f = 0.05, k = Math.sqrt(1 - f * f); // open: turned back by nearly half a circle
+        g.hinge = [hx, hz]; g.latch = [hx + ux * (l + 0.15), hz + uz * (l + 0.15)];
+        if (g !== this.goal) this.walls.push({ kind: 'gate', pts: [g.hinge, g.latch], straight: true });
+        else g.leaf = [hx, hz, hx + (-ux * k + g.out[0] * f) * l, hz + (-uz * k + g.out[1] * f) * l];
       }
     }
   }
@@ -230,12 +242,29 @@ export class Land {
   }
 
   /** Small places with something of their own: level lists them, nooks.js knows their shape. */
+  /** Digs the pit of a nook. n.brim(u, v) is the ground as it was, between the corners of the pit. */
+  #dig(n) {
+    const { u: [u0, u1], v: [v0, v1], deep, edge } = n.pit, [a, b, c, d] = [[u0, v0], [u1, v0], [u0, v1], [u1, v1]].map((p) => this.height(...n.at(...p)));
+    n.brim = (u, v) => { const s = (u - u0) / (u1 - u0), t = (v - v0) / (v1 - v0); return lerp(lerp(a, b, s), lerp(c, d, s), t); };
+    const C = Math.cos(n.yaw), S = Math.sin(n.yaw);
+    this.#cells(n.x, n.z, Math.hypot(Math.max(-u0, u1), Math.max(-v0, v1)) * n.s + 1, (k, x, z) => {
+      const dx = (x - n.x) / n.s, dz = (z - n.z) / n.s, u = dx * C - dz * S, v = dx * S + dz * C, q = Math.min(u - u0, u1 - u, v - v0, v1 - v);
+      if (q > 0) this.H[k] = n.brim(u, v) - deep * n.s * Math.min(1, q / edge);
+    });
+  }
+
   #nooks() {
-    this.solids = [...(this.level.solids || [])];
+    const lv = this.level, put = (x, z, u, v, r, u2 = u, v2 = v, c = 1, s = 0) => this.solids.push([x + u * c + v * s, z - u * s + v * c, r, x + u2 * c + v2 * s, z - u2 * s + v2 * c]);
+    this.solids = [...(lv.solids || [])];
+    for (const k of lv.stones || []) for (const [x, z, h, down] of circleOf(k)) if (down) put(x, z, 0, -h * 0.8, 0.45, 0, h * 0.8); else put(x, z, 0, 0, 0.6);
+    for (const d of lv.dolmens || []) { const c = Math.cos(d.yaw) * d.s, s = Math.sin(d.yaw) * d.s; for (const v of [-0.9, 0.9]) put(d.x, d.z, -1.7, v, 0.9 * d.s, 1.7, v, c, s); put(d.x, d.z, -2.5, 1, 0.6 * d.s, 2.6, 1.1, c, s); }
+    for (const k of ['donkey', 'farmer']) if (lv.life?.[k]) this.solids.push([...lv.life[k].slice(0, 2), k === 'donkey' ? 0.75 : 0.35]);
+    for (const b of lv.boats || []) { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); put(b.x, b.z, -2.2, 0, 0.75, 2.2, 0, c, s); put(b.x, b.z, -1.9, 1.25, 0.3, 1.9, 1.35, c, s); }
     this.nooks = (this.level.nooks || []).map((k) => {
       const n = { yaw: 0, s: 1, ...NOOKS[k.kind], ...k }, c = Math.cos(n.yaw) * n.s, s = Math.sin(n.yaw) * n.s;
       n.at = (u, v) => [n.x + u * c + v * s, n.z - u * s + v * c];
       if (n.wet) n.water = this.water(...n.at(...n.wet));
+      if (n.pit) this.#dig(n);
       for (const q of n.solid || []) {
         const [ax, az] = n.at(q[0], q[1]);
         if (q.length === 3) this.solids.push([ax, az, q[2] * n.s]);
@@ -595,10 +624,10 @@ export class Land {
       }
     }
     for (const b of this.bridges) for (const s of [-1, 1]) {
-      const ox = -b.s * s * b.width * 0.5, oz = b.c * s * b.width * 0.5, e = b.len / 2;
+      const o = b.width / 2 + (b.stone ? 0.12 : 0), ox = -b.s * s * o, oz = b.c * s * o, e = b.len / 2 + (b.stone ? 0.8 : 0);
       const A = [b.x - b.c * e + ox, b.z - b.s * e + oz], B = [b.x + b.c * e + ox, b.z + b.s * e + oz];
-      seg(S, ...A, ...B, 0.15);
-      seg(J, ...A, ...B, 0.1); // a dog simply jumps off
+      seg(S, ...A, ...B, b.stone ? 0.3 : 0.15);
+      seg(J, ...A, ...B, b.stone ? 0.3 : 0.1); // a dog simply jumps off
       // no pocket between the railing and the bank: a slanting line from its end to the water leads sheep onto the deck
       for (const q of [-1, 1]) {
         const C = q < 0 ? A : B, vx = (-b.c * q - b.s * s) * Math.SQRT1_2, vz = (-b.s * q + b.c * s) * Math.SQRT1_2;
@@ -617,19 +646,24 @@ export class Land {
       if (r.r < 0.32) continue;
       circle(S, r.x, r.z, r.r * 0.85);
       if (r.wet) circle(J, r.x, r.z, r.r * 0.5); // Pip hops over stones in the stream
-      else if (r.r > 0.6) circle(D, r.x, r.z, r.r * 0.75);
+      else circle(D, r.x, r.z, r.r * 0.75);
     }
     // no traps between neighbouring boulders
     const big = this.rocks.filter((r) => r.r > 0.9 && !r.wet);
     big.forEach((a, i) => { for (const b of big.slice(i + 1)) if (Math.hypot(a.x - b.x, a.z - b.z) < a.r + b.r + 1.4) for (const F of [S, D]) seg(F, a.x, a.z, b.x, b.z, Math.min(a.r, b.r) * 0.8); });
-    for (const s of this.shrubs) if (s.kind === 'gorse' && !s.soft) circle(S, s.x, s.z, s.scale * 0.75);
+    for (const s of this.shrubs) if (s.kind === 'gorse' && !s.soft) { circle(S, s.x, s.z, s.scale * 0.75); circle(D, s.x, s.z, s.scale * 0.5); }
     for (const [x, z, r, x2 = x, z2 = z] of this.solids) { seg(S, x, z, x2, z2, r); seg(D, x, z, x2, z2, r); }
     for (const h of this.houses) {
-      const c = Math.cos(h.yaw || 0), s = Math.sin(h.yaw || 0), r = h.w / 2, e = h.d / 2 - r;
-      const A = [h.x - s * e, h.z - c * e], B = [h.x + s * e, h.z + c * e];
-      seg(S, ...A, ...B, r + 0.4);
-      seg(D, ...A, ...B, r + 0.2);
+      // two bodies side by side, so that the corners are filled as well
+      const c = Math.cos(h.yaw || 0), s = Math.sin(h.yaw || 0), r = h.w / 4, e = h.d / 2 - r;
+      for (const o of [-r, r]) {
+        const A = [h.x - s * e + c * o, h.z - c * e - s * o], B = [h.x + s * e + c * o, h.z + c * e - s * o];
+        seg(S, ...A, ...B, r + 0.45);
+        seg(D, ...A, ...B, r + 0.3);
+      }
     }
+    // the open gate, folded back along the fence
+    if (this.goal.leaf) for (const F of [S, D]) seg(F, ...this.goal.leaf, 0.22);
     this.#flow();
     // nooks between boulders that no sheep could leave again count as solid
     const nook = new Uint8Array(n);
@@ -641,6 +675,18 @@ export class Land {
       nook[k] = 1; any = true;
     }
     if (any) { const E = edt(nook, N); for (let k = 0; k < n; k++) if (E[k] < S[k]) S[k] = E[k]; }
+  }
+  /** The gate of the goal is shut or open: the dog leaps over a shut one like over any fence. */
+  shutGate(shut) {
+    const g = this.goal, J = this.hopField;
+    if (!g.gateA || shut === !!this._ajar) return;
+    if (!shut) { for (const [k, d] of this._ajar) J[k] = d; this._ajar = null; return; }
+    this._ajar = [];
+    const [ax, az] = g.hinge, dx = g.latch[0] - ax, dz = g.latch[1] - az, l2 = dx * dx + dz * dz, R = FAR;
+    this.#navCells(Math.min(ax, ax + dx) - R, Math.max(ax, ax + dx) + R, Math.min(az, az + dz) - R, Math.max(az, az + dz) + R, (k, x, z) => {
+      const t = clamp(((x - ax) * dx + (z - az) * dz) / l2), d = Math.hypot(x - ax - dx * t, z - az - dz * t) - 0.18;
+      if (d < J[k]) { this._ajar.push([k, J[k]]); J[k] = d; }
+    });
   }
   #nearWay(x, z) {
     const N = this.flowN, i = Math.floor(x), j = Math.floor(z);

@@ -142,7 +142,7 @@ export class Flock {
       if (s.home) threat *= 0.25;
 
       // neighbours: separation, shared motion, local centre, contagious alarm
-      let cx = 0, cz = 0, cw = 0, ax = 0, az = 0, aw = 0, sx = 0, sz = 0, alarm = 0, near = 0;
+      let cx = 0, cz = 0, cw = 0, ax = 0, az = 0, aw = 0, sx = 0, sz = 0, alarm = 0, near = 0, tight = false, hx0 = 0, hz0 = 0;
       const calm = 1 - clamp(s.stress * 1.6);
       const space = (s.lamb ? 0.95 : 1.28) + calm * 1.25;
       const x0 = s.x, z0 = s.z, in0 = s.home ? 1 : 0;
@@ -154,7 +154,8 @@ export class Flock {
         const w = 1 / (4 + d);
         cx += px[j] * w; cz += pz[j] * w; cw += w;
         if (d > 6) continue;
-        const b = S[j];
+        const b = S[j], body = 0.38 * (s.size + b.size) - d;
+        if (body > 0) { const q = Math.min(body * 0.5, 1.6 * dt) / d; tight = true; hx0 -= ex * q; hz0 -= ez * q; } // two bodies never in one place
         if (d < space && s.mother !== b && b.mother !== s) {
           const k = (space - d) / space, q = k * k * (d < 1 ? 3 : 1.4) / d;
           sx -= ex * q; sz -= ez * q;
@@ -163,6 +164,7 @@ export class Flock {
         near++;
         if (b.stress > alarm) alarm = b.stress;
       }
+      if (tight) { s.x += hx0; s.z += hz0; }
       const want = Math.max(threat, near ? alarm * 0.93 - 0.07 : 0);
       if (want > s.stress) s.stress += (want - s.stress) * damp(3.2, dt);
       else s.stress = Math.max(0, s.stress - TUNE.calmDown * dt * (s.home ? 2.4 : 1) * (0.5 + s.stress));

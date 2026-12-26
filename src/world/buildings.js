@@ -154,7 +154,7 @@ export class Buildings {
   /** The gate of the day swings shut once everybody is in; those of the other pens are shut already. */
   #gate(g, wood) {
     const land = this.land;
-    const [A, B] = [g.gateA, g.gateB], L = Math.hypot(B[0] - A[0], B[1] - A[1]) - 0.25, gb = new Builder({ aGlow: 1 });
+    const [A, B] = [g.hinge, g.latch], L = Math.hypot(B[0] - A[0], B[1] - A[1]) - 0.15, gb = new Builder({ aGlow: 1 });
     const c = rgb('#8a6a45');
     for (const y of [0.3, 0.55, 0.8, 1.08]) gb.box(0.1, y - 0.045, -0.03, L, y + 0.045, 0.03, c);
     for (const x of [0.1, L / 2, L - 0.08]) gb.box(x, 0.22, -0.045, x + 0.09, 1.16, 0.045, c);
@@ -162,20 +162,24 @@ export class Buildings {
     const diag = 0.09;
     gb.face([0.15, 0.3, 0.05], [0.15 + diag, 0.3, 0.05], [L / 2, 1.08, 0.05], [L / 2 - diag, 1.08, 0.05], c);
     const gate = mesh(gb);
-    gate.position.set(A[0], land.height(...A), A[1]);
-    const shut = Math.atan2(-(B[1] - A[1]), B[0] - A[0]);
-    // open means folded outwards along the fence
-    const side = Math.sign((B[0] - A[0]) * g.out[1] - (B[1] - A[1]) * g.out[0]) || 1;
-    gate.rotation.y = shut;
-    if (g === land.goal) { gate.rotation.y -= side * 1.95; this.gate = gate; this.gateTarget = gate.rotation.y; this.gateShut = shut; }
+    const y = land.height(...A), to = (x, z) => [Math.atan2(-(z - A[1]), x - A[0]), Math.atan2(land.height(x, z) - y, L)]; // direction, and tilt with the ground
+    gate.position.set(A[0], y, A[1]);
+    gate.rotation.order = 'YZX';
+    const shut = to(...B);
+    if (g === land.goal) {
+      const open = to(g.leaf[2], g.leaf[3]), side = Math.sign((B[0] - A[0]) * g.out[1] - (B[1] - A[1]) * g.out[0]) || 1;
+      while ((open[0] - shut[0]) * -side < 0) open[0] -= side * TAU; // it swings outwards, never through the pen
+      Object.assign(this, { gate, gateShut: shut, gateOpen: open, gateTarget: open });
+      [gate.rotation.y, gate.rotation.z] = open;
+    } else [gate.rotation.y, gate.rotation.z] = shut;
     this.group.add(gate);
     const pb = new Builder({ aGlow: 1 });
     for (const [x, z] of [A, B]) { const y = land.height(x, z); pb.tube([[x, y - 0.3, z, 0.14], [x, y + 1.5, z, 0.13], [x, y + 1.56, z, 0.01]], 7, wood[0]); }
     this.group.add(mesh(pb));
   }
 
-  closeGate() { if (this.gate) this.gateTarget = this.gateShut; }
-  openGate() { if (this.gate) this.gateTarget = this.gateOpen; }
+  closeGate() { if (this.gate) { this.gateTarget = this.gateShut; this.land.shutGate(true); } }
+  openGate() { if (this.gate) { this.gateTarget = this.gateOpen; this.land.shutGate(false); } }
 
   #bridge(b, rng) {
     const land = this.land, e = b.len / 2, w = b.width / 2;
@@ -310,7 +314,7 @@ export class Buildings {
   }
 
   update(dt) {
-    if (this.gate) this.gate.rotation.y += (this.gateTarget - this.gate.rotation.y) * damp(1.6, dt);
+    if (this.gate) for (const [i, k] of ['y', 'z'].entries()) this.gate.rotation[k] += (this.gateTarget[i] - this.gate.rotation[k]) * damp(1.6, dt);
     if (this.beam) this.beam.rotation.y -= dt * 0.35;
   }
 }

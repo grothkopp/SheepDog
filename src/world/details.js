@@ -14,7 +14,7 @@ const WOOD = ['#75583a', '#86684a', '#64492f'].map(C), GREY = ['#8f8e84', '#7d7c
 class Site {
   constructor(n, land, rng) {
     Object.assign(this, { n, land, rng, b: new Builder({ aGlow: 1 }), ms: [], cols: [], extra: [], lights: [] });
-    this.base = land.height(n.x, n.z);
+    this.base = n.brim ? n.brim(0, 0) : land.height(n.x, n.z);
   }
   y(u, v) { return (this.land.height(...this.n.at(u, v)) - this.base) / this.n.s; }
   tone(c, a = 0.85, b = 1.12) { const k = this.rng.range(a, b); return c.map((v) => v * k); }
@@ -178,13 +178,66 @@ const BUILD = {
     s.lathe(-2.6, 0, 0, [[0, 1.75], [1.4, 1.6], [2.4, 0.7], [2.8, 0.1]], DARK, 10); s.lathe(2.6, -1.2, 0, [[0, 1.35], [1.1, 1.2], [1.9, 0.5], [2.2, 0.1]], DARK, 10);
   },
   turf(s) {
-    const sod = C('#4a3322'), dry = C('#6b4a30');
-    for (let u = -6.2; u < 6; u += 0.62) for (let k = 0; k < 3; k++) s.box(u + (k % 2) * 0.3, -3.1 - k * 0.06, s.y(u, -3.1) + k * 0.36 - 0.12, 0.6, 0.35, 0.8, s.tone(k === 2 ? C('#5f6a30') : sod, 0.8, 1.15), 0.02);
-    for (let i = 0; i < 13; i++) { const u = -6.4 + (i % 7) * 1.55 + (i > 6 ? 0.6 : 0), v = 3 + Math.floor(i / 7) * 1.9; if (u > 3.2) continue; // sods stood up to dry in fives
-      for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU; s.box(u + Math.cos(a) * 0.24, v + Math.sin(a) * 0.24, s.y(u, v), 0.15, 0.55, 0.17, s.tone(dry), -a, 0.3); } s.box(u, v, s.y(u, v) + 0.5, 0.5, 0.13, 0.17, s.tone(dry), i); }
-    for (let y = 0; y < 5; y++) for (let k = 0; k < 14 - y * 2; k++) { const a = (k / (14 - y * 2)) * TAU, r = 1.15 - y * 0.2; s.box(4.8 + Math.cos(a) * r * 1.2, 2.6 + Math.sin(a) * r, s.y(4.8, 2.6) + y * 0.24, 0.5, 0.25, 0.24, s.tone(dry), -a + 1.4); }
-    s.lathe(4.8, 2.6, 0, [[0, 1.0], [1.0, 0.5], [1.3, 0.1]], sod, 9);
-    s.bar([1.6, 0, -1.6], [2.3, 1.35, -1.9], 0.03, WOOD[1]); s.box(1.55, -1.58, s.y(1.5, -1.6) - 0.02, 0.2, 0.36, 0.05, C('#55595c'), 0.3); // the sleán
+    const { u: [u0, u1], v: [v0, v1] } = s.n.pit, rng = s.rng, TOP = C('#634830'), LOW = C('#3d2c20'), DRY = C('#785940'), WET = C('#4c3423'), SOD = [0.5, 0.21, 0.23];
+    const brim = (u, v) => s.n.brim(u, v) - s.base, a1 = 1.0, a2 = 1.75, y1 = -0.1, y2 = -0.72, floor = -1.36, foot = 2.9; // two steps down, a floor, and a ramp out at the right
+    const brick = (u, v, y, yaw, col = DRY, tilt = 0) => s.box(u, v, y, SOD[2], SOD[1], SOD[0], s.tone(col, 0.78, 1.2), yaw, tilt);
+    // the cut faces, sod by sod: every spade has left its mark
+    const face = (ua, va, ub, vb, inU, inV, hi, lo, from, to, cut = () => 0) => {
+      const l = Math.hypot(ub - ua, vb - va), n = Math.round(l / 0.34), yaw = Math.atan2(-(vb - va), ub - ua);
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n, u = lerp(ua, ub, t), v = lerp(va, vb, t), g = brim(u, v), back = cut(u, v), rows = 3, h = (hi - lo) / rows;
+        for (let k = 0; k < rows; k++) { const out = rng.range(-0.035, 0.035) - 0.4 - back * (k ? 1 : 0); s.box(u + inU * out, v + inV * out, g + hi - (k + 1) * h, l / n - 0.025, h - 0.02, 0.8, s.tone(from.map((c, q) => lerp(c, to[q], k / (rows - 1))), 0.84, 1.16), yaw); }
+      }
+    };
+    const plate = (p, col) => s.b.face(...p.map(([u, v, y]) => [u, brim(u, v) + y, v]), col);
+    const end = u1 - 0.2;
+    for (const [d, hi, lo, c1, c2, back] of [[a1, y1, y2, TOP, C('#543825')], [a2, y2, floor - 0.1, C('#4a3121'), LOW]]) {
+      face(u0 + d, v0 + d, end, v0 + d, 0, 1, hi, lo, c1, c2, d === a2 ? (u) => (u > -1.2 && u < 2.4 ? 0.3 : 0) : undefined);
+      face(end, v1 - d, u0 + d, v1 - d, 0, -1, hi, lo, c1, c2);
+      face(u0 + d, v1 - d, u0 + d, v0 + d, 1, 0, hi, lo, c1, c2);
+      // the step above each face
+      const o = d === a1 ? 0.05 : a1 - 0.1, y = hi - 0.015, q = d - 0.5, c = s.tone(d === a1 ? C('#4a3827') : C('#5d432e'), 1, 1);
+      plate([[u0 + o, v0 + q, y], [end, v0 + q, y], [end, v0 + o, y], [u0 + o, v0 + o, y]], c); plate([[u0 + o, v1 - o, y], [end, v1 - o, y], [end, v1 - q, y], [u0 + o, v1 - q, y]], c); plate([[u0 + o, v1 - q, y], [u0 + q, v1 - q, y], [u0 + q, v0 + q, y], [u0 + o, v0 + q, y]], c);
+    }
+    // the grass hangs over the edge in rags
+    const rag = (u, v) => { const g = rng.range(0.85, 1.15), w = rng.range(0.3, 0.62), y = brim(u, v), green = [C('#34501d'), C('#3f5a22'), C('#4d5a2a'), C('#5b4a2c')][rng.int?.(0, 3) ?? Math.floor(rng() * 4)]; s.lathe(u, v, y - 0.22, [[0, w * 0.9], [0.16, w], [0.27, w * 0.72], [0.31, 0.02]], (i, k) => green.map((c) => c * g * (i ? 1 : 0.55) * (0.94 + 0.12 * (k % 2))), 7, 0.9); };
+    for (let u = u0; u < u1; u += rng.range(0.45, 0.95)) { if (Math.abs(u - 1) > 0.5) rag(u, v0 + rng.range(-0.1, 0.3)); rag(u + 0.3, v1 - rng.range(-0.1, 0.3)); }
+    for (let v = v0; v < v1; v += rng.range(0.5, 0.9)) rag(u0 + rng.range(-0.1, 0.3), v);
+    // wet floor, brown bog water, and the trodden ramp
+    const f0 = v0 + a2 - 0.6, f1 = v1 - a2 + 0.3, m = 7;
+    plate([[u0 + 1.2, v1 - 1.2, floor], [foot, v1 - 1.2, floor], [foot, v0 + 1.2, floor], [u0 + 1.2, v0 + 1.2, floor]], C('#2c1f17'));
+    for (let i = 0; i < m; i++) { const u = lerp(foot, u1 + 0.1, i / m), w = lerp(foot, u1 + 0.1, (i + 1) / m), y = (t) => lerp(floor, 0.03, (t - foot) / (u1 + 0.1 - foot)); plate([[u, f1, y(u)], [w, f1, y(w)], [w, f0, y(w)], [u, f0, y(u)]], s.tone(C('#5a412b'), 0.9, 1.1)); }
+    const pool = Array.from({ length: 14 }, (_, i) => { const a = (-i / 14) * TAU, r = 0.72 + 0.45 * noise2(i * 0.9, 4); return [-2.3 + Math.cos(a) * 1.55 * r, -1.55 + Math.sin(a) * 0.8 * r]; });
+    for (let i = 0; i < 14; i++) { const [p, q] = [pool[i], pool[(i + 1) % 14]]; s.b.tri(...[[-2.3, -1.55], p, q].map(([u, v]) => s.b.vert([u, brim(u, v) + floor + 0.03, v], [0, 1, 0], C('#56666c')))); }
+    for (const v of [-1.62, -1.3]) s.b.face(...[[foot - 0.3, v + 0.29, floor + 0.05], [u1 - 0.3, v + 0.29, 0.08], [u1 - 0.3, v, 0.08], [foot - 0.3, v, floor + 0.05]].map(([u, w, y]) => [u, brim(u, w) + y, w]), s.tone(GREY[2], 0.9, 1.05)); // planks for the barrow
+    // freshly cut turf laid out along the edge, wet and dark
+    for (let r = 0; r < 2; r++) for (let u = -5.6 + r * 0.2; u < 4.4; u += 0.46) if (rng() > 0.08) brick(u, 2.05 + r * 0.66, s.y(u, 2.05 + r * 0.66) - 0.02, rng.range(-0.12, 0.12), WET);
+    // the rick: a wall of dry turf, laid like bricks, rounded on top
+    const L = 3.7, cu = -2.9, cv = 4.7, y0 = Math.min(s.y(cu - 1.8, cv), s.y(cu + 1.8, cv)) - 0.05;
+    for (let c = 0; c < 8; c++) {
+      const k = c < 5 ? c * 0.035 : 0.14 + (c - 4) ** 1.5 * 0.13, hw = 0.72 - k, hl = L / 2 - k, y = y0 + c * 0.215, n = Math.round((hl * 2) / 0.25);
+      for (let i = 0; i < n; i++) for (const q of [-1, 1]) if (hw > 0.25 || q > 0) brick(cu - hl + ((i + (c % 2) * 0.5) / n) * hl * 2, cv + q * Math.max(0, hw - 0.25), y, rng.range(-0.05, 0.05));
+      for (const q of [-1, 1]) for (let v = -hw + 0.2; v < hw - 0.05; v += 0.25) brick(cu + q * (hl - 0.22), cv + v, y, Math.PI / 2 + rng.range(-0.05, 0.05));
+      s.box(cu, cv, y, hl * 2 - 0.3, 0.2, Math.max(0.1, hw * 2 - 0.3), LOW);
+    }
+    // footings: a few sods leaning together to dry in the wind
+    for (const [u, v] of [[6.2, 3.5], [7.9, 4.6], [6.3, 5.6]]) { const y = s.y(u, v), o = rng.range(0, 3);
+      for (const [n, r, h, tilt] of [[7, 0.42, 0, -0.62], [4, 0.2, 0.3, -0.5]]) for (let k = 0; k < n; k++) { const a = o + ((k + rng.range(-0.2, 0.2)) / n) * TAU; s.box(u + Math.cos(a) * r, v + Math.sin(a) * r, y + h - 0.04, 0.23, 0.5, 0.2, s.tone(DRY, 0.78, 1.2), Math.PI / 2 - a, tilt); }
+      s.box(u, v, y + 0.68, 0.46, 0.18, 0.22, s.tone(DRY), o, 0.25); }
+    // the spade, stuck into the top step, and a second one leaning in the pit
+    const spade = (u, v, y, lean, yaw) => { const g = new Builder({ aGlow: 1 }), ash = C('#b08a58'), iron = C('#6f777c');
+      g.tube([[0, 0.5, 0, 0.042], [0, 1.2, 0, 0.038], [0, 1.95, 0, 0.036]], 7, ash); g.tube([[-0.19, 1.97, 0, 0.04], [0, 1.98, 0, 0.045], [0.19, 1.97, 0, 0.04]], 6, ash);
+      g.box(-0.13, 0.0, -0.018, 0.13, 0.46, 0.018, iron); g.box(-0.15, 0.44, -0.03, 0.15, 0.5, 0.03, C('#50565a')); g.tube([[0, 0.4, 0, 0.055], [0, 0.72, 0, 0.05]], 7, iron);
+      const m = new THREE.Mesh(g.build(), paintMaterial()); m.castShadow = m.receiveShadow = true; m.position.set(u, y, v); m.rotation.set(lean, yaw, 0.08); m.scale.setScalar(1.15); s.extra.push(m); };
+    spade(1.0, v0 + 0.55, brim(1, v0 + 0.55) - 0.33, -0.12, 0.25);
+    // the turf barrow
+    const U = 2.7, V = 4.45, yb = s.y(U, V), t = -0.38, R = (u, v) => [U + u * Math.cos(t) + v * Math.sin(t), V - u * Math.sin(t) + v * Math.cos(t)], at = (u, y, v) => { const [p, q] = R(u, v); return [p, yb + y, q]; }, blue = C('#3f6d86');
+    s.b.tube(Array.from({ length: 17 }, (_, i) => { const a = (i / 16) * TAU; return [...at(1.12 + Math.cos(a) * 0.3, 0.32 + Math.sin(a) * 0.3, 0), 0.055]; }), 6, C('#a8402c'));
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; s.bar(at(1.12, 0.32, 0), at(1.12 + Math.cos(a) * 0.28, 0.32 + Math.sin(a) * 0.28, 0), 0.025, WOOD[1], 4); }
+    for (const q of [-1, 1]) { s.bar(at(1.14, 0.32, q * 0.13), at(-1.35, 0.66, q * 0.36), 0.045, WOOD[1]); s.bar(at(-0.45, 0.52, q * 0.32), at(-0.55, 0, q * 0.36), 0.045, WOOD[2]); }
+    s.box(...R(0.1, 0), yb + 0.5, 1.25, 0.06, 0.72, WOOD[0], t);
+    for (const q of [-1, 1]) s.box(...R(0.1, q * 0.36), yb + 0.52, 1.25, 0.3, 0.05, blue, t); for (const q of [-0.52, 0.72]) s.box(...R(q, 0), yb + 0.52, 0.05, 0.34, 0.72, blue, t);
+    for (let c = 0; c < 3; c++) for (let i = 0; i < 4 - c; i++) for (const q of c < 2 ? [-1, 1] : [0]) { const [p, v] = R(0.1 + (i - (3 - c) / 2) * 0.28, q * 0.17); s.box(p, v, yb + 0.56 + c * 0.2, 0.25, 0.2, c < 2 ? 0.34 : 0.5, s.tone(DRY), t + rng.range(-0.1, 0.1)); }
   },
   lookout(s) {
     for (const u of [-0.8, 0.8]) s.stone(u, 0, 0.2, 0.32, 0.5, 0.42, 0);

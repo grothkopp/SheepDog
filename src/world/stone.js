@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { patch } from '../gfx/globals.js';
 import { Builder, rgb, instanced, trs, glsl } from '../gfx/geo.js';
 import { makeRng, noise2, TAU, lerp } from '../core.js';
+import { circleOf } from './land.js';
 
 let mats, rockGeos, stoneGeo;
 
@@ -160,10 +161,9 @@ export class Stones {
       if (big) sets[v].push(m); else { const k = tile * 12 + v; if (!near.has(k)) near.set(k, [v, []]); near.get(k)[1].push(m); }
     }
     for (const s of land.level.stones || []) {
-      for (let i = 0; i < s.n; i++) { // stone circle, one of them fallen
-        const a = (i / s.n) * TAU + 0.3, x = s.x + Math.cos(a) * s.r, z = s.z + Math.sin(a) * s.r, h = rng.range(1.0, 1.7), down = s.n > 4 && i === 2;
+      circleOf(s).forEach(([x, z, h, down, a], i) => { // stone circle, one of them fallen
         put((i % 4) + 8, x, land.height(x, z) + (down ? 0.2 : h * 0.72), z, down ? 1.5 : rng.range(-0.1, 0.1), -a, rng.range(-0.12, 0.12), 0.52, h, 0.34);
-      }
+      });
     }
     for (const d of land.level.dolmens || []) {
       const y = land.height(d.x, d.z), s = d.s, c = Math.cos(d.yaw), n = Math.sin(d.yaw);
