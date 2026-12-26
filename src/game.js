@@ -47,7 +47,8 @@ export class Game {
     this.ease = new Ease(this.debug ? 0 : store.ease);
     this.scale = this.ease.now[0]; // dynamic resolution
     this.rig = new Rig(innerWidth / innerHeight);
-    this.audio = new Audio();
+    this.audio = new Audio({ memory: store, save });
+    addEventListener('pagehide', () => this.audio.music?.mark());
     this.state = 'title';
     this.time = 0;
     this.pickAt = { x: 0, z: 0 };
@@ -159,7 +160,7 @@ export class Game {
 
   async toTitle() {
     const id = LEVELS.find((l) => !store.done[l.id])?.id || LEVELS[Math.floor(Math.random() * LEVELS.length)].id;
-    await this.#swap(id, () => { this.state = 'title'; this.halted = false; this.audio.setPlace('title'); this.ui.show('title'); });
+    await this.#swap(id, () => { this.state = 'title'; this.halted = false; this.ui.show('title'); });
   }
 
   play(id, tour = !this.debug || this.showTour) {
@@ -168,7 +169,6 @@ export class Game {
     return this.#swap(id, () => this.#begin(tour));
   }
   #begin(tour) {
-    this.audio.setPlace(this.world.level.id);
     this.state = 'play';
     this.halted = false;
     this.reloadOnResume = false;

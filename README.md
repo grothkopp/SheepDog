@@ -38,7 +38,7 @@ Jeder Push auf `main` testet, baut und veröffentlicht auf GitHub Pages.
 | `src/sim` | Herde, Hund und Autopilot, ohne Grafik, läuft auch in Node |
 | `src/world` | Gelände, Gras, Wasser, Himmel, Pflanzen, Mauern, Häuser |
 | `src/creatures` | Pip, Schafe und alle anderen Tiere (`rigged.js`, `collie.js`, `fold.js` für die gekauften Modelle) |
-| `src/audio` | Geräusche, im Browser erzeugt. `music.js` legt fest, welcher Song wo spielt |
+| `src/audio` | Geräusche, im Browser erzeugt. `music.js` spielt die Songs als eine Playlist und merkt sich Song und Stelle |
 | `src/ui` | Oberfläche und Texte (Deutsch, Englisch) |
 | `tools` | `animals.mjs` packt die gekauften Modelle, dazu Karten, Modellansicht und Bildschirmfotos mit Playwright |
 
