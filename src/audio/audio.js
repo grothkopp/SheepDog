@@ -1,5 +1,5 @@
 // The soundscape is synthesised: wind that follows the visible gusts, swell, brook, rain,
-// birdsong, bleating, Pip. The songs are recordings, see music.js. Should they be missing, a
+// birdsong, bleating. The dogs' barks, the flute and the songs (see music.js) are recordings. Should the songs be missing, a
 // harp and a low whistle play airs of their own that fill out as the flock gathers.
 import { clamp, lerp, smooth, damp, makeRng } from '../core.js';
 import { TUNES, parse, chord } from './tunes.js';
@@ -8,7 +8,15 @@ import { Music } from './music.js';
 const mtof = (n) => 440 * 2 ** ((n - 69) / 12);
 /** Songs are mastered loud; this puts them behind wind, sea and sheep. */
 const SONG_GAIN = 0.34;
+const HOME_GAIN = 0.72; // the flute at the end, a little in front of them
 const rnd = makeRng((Date.now() & 0xffff) + 1);
+/** Short recordings: real barks, and the solo flute of "Pale Sky Atlantic Breeze". */
+const CLIPS = {
+  pip1: 'sound/pip-1.mp3', bailey1: 'sound/bailey-1.mp3', bailey2: 'sound/bailey-2.mp3',
+  home: 'music/clips/home.mp3', callPip: 'music/clips/call-pip.mp3', callBailey: 'music/clips/call-bailey.mp3',
+};
+const VOICES = { pip: ['pip1'], bailey: ['bailey1', 'bailey2'] };
+const CALL_KEY = 38; // the flute plays in D
 
 export class Audio {
   constructor(shelf) {
@@ -55,6 +63,7 @@ export class Audio {
     this.#beds();
     this.strings = new Map();
     this.ready = true;
+    this.#load();
     this.setVolume(this.volume);
   }
 
@@ -166,21 +175,39 @@ export class Audio {
     }
   }
 
+  /** Recordings, see CLIPS. A missing one only leaves its place silent. */
+  #load() {
+    this.clips = {};
+    for (const [name, file] of Object.entries(CLIPS)) {
+      fetch(new URL(file, globalThis.document?.baseURI ?? 'http://localhost/')).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+        .then((b) => this.ctx.decodeAudioData(b)).then((b) => { this.clips[name] = b; }).catch(() => {});
+    }
+  }
+  #clip(name, out, { t = this.ctx.currentTime, rate = 1, gain = 1 } = {}) {
+    const b = this.clips?.[name];
+    if (!b) return false;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain;
+    s.connect(g).connect(out);
+    s.start(t);
+    return true;
+  }
+
+  /** Two barks at the flock, or a single quiet one as a greeting. Never quite the same twice. */
   bark(dog, soft = false) {
     if (!this.ready) return;
-    const c = this.ctx, n = soft ? 1 : 2;
-    for (let i = 0; i < n; i++) {
-      const t = c.currentTime + i * 0.21, d = soft ? 0.09 : 0.13, out = this.#at(dog.x, dog.z, soft ? 0.16 : 0.34, { wet: 0.5, ref: 40 });
-      const o = c.createOscillator(), e = c.createGain(), nz = c.createBufferSource(), ng = c.createGain(), k = soft ? 1.6 : 1;
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(330 * k, t); o.frequency.exponentialRampToValueAtTime(560 * k, t + 0.03); o.frequency.exponentialRampToValueAtTime(210 * k, t + d);
-      nz.buffer = this.noise; ng.gain.value = 0.9;
-      const mix = c.createGain(); o.connect(mix); nz.connect(ng).connect(mix);
-      for (const [fr, q, g] of [[620, 2.5, 1.4], [1350, 3.5, 0.9], [2600, 4, 0.3]]) { const f = c.createBiquadFilter(), fg = c.createGain(); f.type = 'bandpass'; f.frequency.value = fr * (soft ? 1.25 : 1); f.Q.value = q; fg.gain.value = g; mix.connect(f).connect(fg).connect(e); }
-      e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(1, t + 0.012); e.gain.exponentialRampToValueAtTime(0.001, t + d + 0.06);
-      e.connect(out);
-      o.start(t); o.stop(t + d + 0.1); nz.start(t, rnd() * 4); nz.stop(t + d + 0.1);
-    }
+    const out = this.#at(dog.x, dog.z, soft ? 0.2 : 0.42, { wet: soft ? 0.25 : 0.4, ref: 40 }), t = this.ctx.currentTime, own = VOICES[dog.who] || VOICES.pip;
+    const say = (at, gain, k) => this.#clip(rnd.pick(own), out, { t: at, gain, rate: k * (0.965 + rnd() * 0.07) });
+    if (soft) { say(t, 1, 1.05); return; }
+    say(t, 0.85, 1.01);
+    say(t + 0.33 + rnd() * 0.07, 1, 0.985);
+  }
+
+  /** The other dog takes over: a short call on the flute, one for each of them, in the key of the song that is playing. */
+  call(dog) {
+    if (!this.ready) return;
+    const k = this.music?.song ? (((this.music.key - CALL_KEY + 6) % 12) + 12) % 12 - 6 : 0;
+    this.#clip(dog.who === 'bailey' ? 'callBailey' : 'callPip', this.sfx, { rate: 2 ** (k / 12), gain: 0.5 });
   }
 
   #puff(out, t, d, freq, q, gain, type = 'bandpass') {
@@ -202,12 +229,11 @@ export class Audio {
     return o;
   }
 
-  /** The shepherd's whistle: 'go' to begin, 'done' when all are home. */
-  shepherd(kind) {
+  /** The shepherd's whistle: off you go. */
+  shepherd() {
     if (!this.ready) return;
     const c = this.ctx, t = c.currentTime + 0.1, out = this.#at(this.near.x + 14, this.near.z + 26, 0.20, { wet: 1, ref: 60 });
-    const seq = kind === 'go' ? [[0, 1500, 2350, 0.28], [0.34, 2350, 1750, 0.42]] : [[0, 2100, 2100, 0.22], [0.3, 2100, 1500, 0.3], [0.68, 1500, 1850, 0.55]];
-    for (const [o, a, b, d] of seq) { this.#tone(out, t + o, a, b, d, 0.5); this.#puff(out, t + o, d, (a + b) / 2, 9, 0.35); }
+    for (const [o, a, b, d] of [[0, 1500, 2350, 0.28], [0.34, 2350, 1750, 0.42]]) { this.#tone(out, t + o, a, b, d, 0.5); this.#puff(out, t + o, d, (a + b) / 2, 9, 0.35); }
   }
 
   bird(kind, x, z) {
@@ -368,11 +394,13 @@ export class Audio {
     const n = root + 24 + [0, 7, 12, 16, 19, 24][step % 6];
     this.harp(n, t, 0.16, 0.2);
   }
+  /** All home: the song makes room for the flute, then comes back. */
   finale() {
     if (!this.ready) return;
     this.play = null;
+    if (this.#clip('home', this.mus, { t: this.ctx.currentTime + 1.1, gain: HOME_GAIN })) { this.music?.duck(8.4, 0); this.restUntil = this.ctx.currentTime + 14; return; }
     const t = this.ctx.currentTime + 0.9, root = this.recorded ? this.music.key - 12 : chord(this.tune.chords.at(-1)).root;
-    if (this.recorded) this.music.duck(6);
+    if (this.recorded) this.music.duck(6, 0.3);
     this.restUntil = t + 12;
     [0, 7, 12, 16, 19, 24, 28, 31, 36].forEach((k, i) => this.harp(root + k, t + i * 0.13, 0.3 - i * 0.015, (i - 4) * 0.08));
     this.pad([root + 12, root + 19, root + 28], t, 4.5, 0.03);

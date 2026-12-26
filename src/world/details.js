@@ -8,6 +8,7 @@ import { paintMaterial } from './buildings.js';
 import { wallStones, wallMesh, WALLS } from './stone.js';
 
 const C = (h) => rgb(h);
+const MORTAR = C('#34352f');
 const WOOD = ['#75583a', '#86684a', '#64492f'].map(C), GREY = ['#8f8e84', '#7d7c74', '#a19d8e', '#6d706c'].map(C), HAY = C('#b39c62'), STRAW = C('#c4aa66'), WHITE = C('#e9e5d8'), DARK = C('#2a2825');
 
 /** Tools for one place. */
@@ -59,15 +60,18 @@ class Site {
       let h = rng.range(0.26, 0.4);
       for (const [, , lo, hi] of holes) for (const e of [lo, hi]) if (e > y + 0.02 && e < y + h + 0.12) h = e - y;
       any = false;
+      let from = null; // behind the stones of a row runs one piece of mortar, or daylight would show in the joints
+      const fill = (to) => { if (from != null && to > from) { const t = (from + to) / 2 / l; this.box(lerp(u0, u1, t), lerp(v0, v1, t), y - 0.02, to - from - 0.03, h + 0.02, th * 0.8, MORTAR, yaw); } from = null; };
       for (let d = 0, w = rng.range(0.2, 0.7); d < l - 0.04; w = rng.range(0.4, 0.85)) {
         const cut = holes.filter(([, , lo, hi]) => y + h > lo + 0.01 && y < hi - 0.01), inside = cut.find(([a, b]) => d >= a * l - 0.01 && d < b * l - 0.01);
-        if (inside) { d = inside[1] * l; any = true; continue; }
+        if (inside) { fill(d); d = inside[1] * l; any = true; continue; }
         const stop = Math.min(l, ...cut.filter(([a]) => a * l > d).map(([a]) => a * l));
         if (stop - d < w + 0.18) w = stop - d;
         const t = (d + w / 2) / l;
-        if (y + h * 0.6 < height(t)) { this.box(lerp(u0, u1, t), lerp(v0, v1, t), y, w - 0.02, h - 0.015, th * rng.range(0.94, 1.08), this.tone(rng.pick(col), 0.8, 1.12), yaw); any = true; }
+        if (y + h * 0.6 < height(t)) { this.box(lerp(u0, u1, t), lerp(v0, v1, t), y, w - 0.02, h - 0.015, th * rng.range(0.94, 1.08), this.tone(rng.pick(col), 0.8, 1.12), yaw); any = true; from ??= d; } else fill(d);
         d += w;
       }
+      fill(l);
       y += h;
     }
   }
@@ -444,6 +448,7 @@ const BUILD = {
     for (let k = 0; k < n; k++) { const y = -0.3 + (k / n) * H, r = lerp(R0, R1, k / n), m = 18; for (let i = 0; i < m; i++) { const a0 = ((i + (k % 2) * 0.5) / m) * TAU, a1 = ((i + 0.97 + (k % 2) * 0.5) / m) * TAU, mid = (a0 + a1) / 2, h = H / n - 0.015;
       const door = Math.abs(mid - Math.PI / 2) < 0.24 && y > 2.0 && y < 3.7, win = k > 27 && k < 31 && i % 4 === 1; const c = door || win ? DARK : s.tone(s.rng.pick(GREY), 0.85, 1.2), q = door || win ? r - 0.12 : r + s.rng.range(-0.02, 0.05);
       const P = (a, yy) => [Math.cos(a) * q, yy, Math.sin(a) * q], o = s.b, N = (a) => [Math.cos(a), 0, Math.sin(a)]; o.quad(o.vert(P(a1, y), N(a1), c), o.vert(P(a0, y), N(a0), c), o.vert(P(a0, y + h), N(a0), c), o.vert(P(a1, y + h), N(a1), c)); } }
+    s.lathe(0, 0, 0, [[-0.4, R0 - 0.17], [H - 0.1, R1 - 0.17]], MORTAR, 24); // a solid core, so that nothing shines through the joints
     s.lathe(0, 0, H - 0.35, [[0, R1 + 0.02], [0.02, R1 + 0.18], [0.16, R1 + 0.16], [1.2, 0.95], [2.3, 0.35], [2.9, 0.02]], (i, k) => s.tone(C('#6f716b'), 0.85, 1.12), 18);
     s.bar([0.35, 0, 3.2], [0.3, 2.3, 2.1], 0.04, WOOD[1]); s.bar([-0.2, 0, 3.2], [-0.25, 2.3, 2.1], 0.04, WOOD[1]); for (let k = 1; k < 7; k++) s.bar([-0.21, k * 0.33, 3.2 - k * 0.158], [0.34, k * 0.33, 3.2 - k * 0.158], 0.025, WOOD[1], 4);
   },

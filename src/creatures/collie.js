@@ -104,7 +104,7 @@ export class Collie {
   /** Standing about, lying or sitting: goes down once, then stays, and falls asleep if nobody calls. */
   #resting(clips) {
     const end = (n) => clips[n].n / 24;
-    if (this.rest === 'lie') return this.restT < end('down') / 1.35 ? 'down' : this.restT > 45 ? 'sleep' : this.restT % 23 > 15 ? 'lie2' : 'lie';
+    if (this.rest === 'lie') return this.restT < end('down') / 1.35 ? 'down' : this.restT > 45 && !this.sim.guard ? 'sleep' : this.restT % 23 > 15 ? 'lie2' : 'lie';
     if (this.rest === 'sit') return this.restT < end('sitDown') / 1.2 ? 'sitDown' : this.restT % 17 > 9 ? 'sit2' : 'sit';
     if (this.pastT > end(this.past)) { this.pastT = 0; this.past = this.past === 'idle' ? PASTIME[Math.floor(Math.random() * PASTIME.length)] : 'idle'; }
     return this.past;

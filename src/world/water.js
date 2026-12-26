@@ -252,12 +252,14 @@ export class Water {
 
   #river(land, r) {
     const n = r.pts.length, pos = [], uv = [], idx = [];
+    // The pattern drifts by the time the water needs to a place, not by the distance: were its speed simply higher on
+    // steep stretches, the pattern would be squeezed more and more where they begin and end, and finally run uphill.
     let along = 0;
     for (let i = 0; i < n; i++) {
       const [x, z] = r.pts[i], a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(n - 1, i + 1)];
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
       const drop = Math.max(0, r.y[Math.max(0, i - 1)] - r.y[Math.min(n - 1, i + 1)]) / 5;
-      if (i) along += Math.hypot(x - r.pts[i - 1][0], z - r.pts[i - 1][1]);
+      if (i) along += Math.hypot(x - r.pts[i - 1][0], z - r.pts[i - 1][1]) / (1 + Math.min(1, drop * 4) * 2);
       const still = Math.min(1, ...land.lakes.filter((l) => l.pond).map((l) => smooth(0.72, 0.98, Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz)))) * smooth(540, 440, Math.max(Math.abs(x), Math.abs(z))); // loses itself in a pond, or in the haze far away
       for (const s of [-1, 0, 1]) {
         const w = s * (r.width / 2) * (r.ford ? 2.1 : 1.5);
@@ -279,10 +281,9 @@ export class Water {
         float depth = (vWPos.y - bed(p))*${brook ? '2.2' : '1.0'};
         depth = mix(0.9*(1.0 - vFlow.x*vFlow.x*0.5), depth, inLand(p)); // beyond the map the bed is only guessed
         float ac = vFlow.x, al = vFlow.y*${brook ? '2.4' : '1.0'}, steep = vFlow.z;
-        float sp = 1.0 + steep*2.0;
         float wob = texture2D(uNoise, vec2(ac*0.10, al*0.012 - t*0.012)).r;
-        float s1 = texture2D(tBrush, vec2(ac*0.55 + wob*0.35, al*0.030 - t*0.085*sp)).r;
-        float s2 = texture2D(tBrush, vec2(ac*0.9 - wob*0.4 + 0.3, al*0.055 - t*0.15*sp)).r;
+        float s1 = texture2D(tBrush, vec2(ac*0.55 + wob*0.35, al*0.030 - t*0.085)).r;
+        float s2 = texture2D(tBrush, vec2(ac*0.9 - wob*0.4 + 0.3, al*0.055 - t*0.15)).r;
         s1 = smoothstep(0.34, 0.66, s1); s2 = smoothstep(0.34, 0.66, s2);
         vec3 N = normalize(vec3((s1-0.5)*0.45, 1.0, (s2-0.5)*0.45));
         vec3 V = normalize(cameraPosition - vWPos);

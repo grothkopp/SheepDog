@@ -5,6 +5,8 @@
 //   moods   light and weather, see moods.js: from the first to the last as the flock comes in
 //   way     the way drawn on the little map: from the flock to the goal
 //   sheep   groups { x, z, n, r }; the flocks grow from one level to the next (test/year.test.js)
+//   mate    where the second dog starts
+//   guard   the dog not led lies on guard and sheep go round him; lure: { gap, r, to, field } is a field that draws them in when nobody does
 //   life    what is different from the place's own animals
 export const TIMES = ['morning', 'noon', 'afternoon'];
 
@@ -66,7 +68,9 @@ export const DAYS = {
   // ---- harvest: up to the hill fold, back to the clover, out to the old tree. From here on Bailey helps.
   ceann: {
     morning: {
-      to: 'hill', yaw: -1.46, moods: ['harvestmist', 'harvest'], sun: [[74, 20], [118, 36]], mate: [-66, 24],
+      to: 'hill', yaw: -1.46, moods: ['harvestmist', 'harvest'], sun: [[74, 20], [118, 36]],
+      // Trial: Bailey does not help by himself here but keeps guard where he is left. He starts in the gap of the stubble field.
+      guard: true, mate: [38, -12], lure: { gap: [38, -12], r: 15, to: [40, -30], field: 21 },
       sheep: [{ x: -34, z: -8, n: 20, r: 12 }, { x: 22, z: 32, n: 16, r: 11 }, { x: 42, z: -34, n: 14, r: 9 }, { x: -12, z: 56, n: 6, r: 5 }, { x: 104, z: -20, n: 4, r: 3 }], dog: [-61, 28],
       way: [[-34, -8], [2, 8], [36, 0], [70, -5], [94, 1], [121, 5]],
     },

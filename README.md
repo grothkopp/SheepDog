@@ -9,11 +9,11 @@ Spielen: https://grothkopp.github.io/SheepDog/
 ## Steuerung
 
 - **Schubs mit dem Finger, egal wo:** Pip läuft sofort in diese Richtung los und von selbst weiter. Je kräftiger der Schubs, desto schneller und weiter. Solange der Finger sich bewegt, lenkt er mit.
-- **Finger auflegen oder tippen:** Pip hält an, legt sich hin, und die Schafe grasen wieder.
-- **Bellen:** Knopf unten rechts, treibt eine trödelnde Herde an.
+- **Finger auflegen:** Pip hält an, legt sich hin, und die Schafe grasen wieder.
+- **Kurz antippen:** Pip bleibt stehen und bellt, das treibt eine trödelnde Herde an.
 - **Kompass:** unten links. Weiße Punkte sind Schafe, das Gatter ist das Ziel. Antippen schaut kurz zum nächsten verstreuten Schaf.
 - **Zwei Finger:** zoomen und drehen. Ein Tipp auf den liegenden Pip streichelt ihn.
-- **Bailey:** Ab der Landzunge ist ein zweiter Hund dabei und sammelt Verstreute ein. Antippen wechselt den Hund.
+- **Bailey:** Ab der Landzunge ist ein zweiter Hund dabei und sammelt Verstreute ein. Antippen wechselt den Hund. Probeweise anders auf der Landzunge am Morgen: Dort hält der Hund, den du verlässt, Wache, und die Schafe machen einen Bogen um ihn. Ist er weit weg, wechselt ein Tipp auf seinen Kopf am Bildrand.
 - Am Rechner: Maus oder WASD, Leertaste bellt, Q/E dreht, Mausrad zoomt. Umschalt lässt Pip schleichen.
 
 Auf dem Wegweiser öffnet jede Landschaft eine kleine Karte mit ihren drei Wegen. Jedes Level zeigt zuerst das Ziel im Sonnenlicht und fliegt dann zu Pip. Beim ersten Start erklärt eine kurze Einführung das Wischen. Sie lässt sich überspringen und in den Einstellungen wieder zeigen. Eine Berührung kürzt den Flug ab.
@@ -38,7 +38,7 @@ Jeder Push auf `main` testet, baut und veröffentlicht auf GitHub Pages.
 | `src/sim` | Herde, Hund und Autopilot, ohne Grafik, läuft auch in Node |
 | `src/world` | Gelände, Gras, Wasser, Himmel, Pflanzen, Mauern, Häuser |
 | `src/creatures` | Pip, Schafe und alle anderen Tiere (`rigged.js`, `collie.js`, `fold.js` für die gekauften Modelle) |
-| `src/audio` | Geräusche, im Browser erzeugt. `music.js` spielt die Songs als eine Playlist und merkt sich Song und Stelle |
+| `src/audio` | Geräusche, im Browser erzeugt. Bellen (`public/sound`) und Flöte (`public/music/clips`) sind Aufnahmen. `music.js` spielt die Songs als eine Playlist und merkt sich Song und Stelle |
 | `src/ui` | Oberfläche und Texte (Deutsch, Englisch) |
 | `tools` | `animals.mjs` packt die gekauften Modelle, dazu Karten, Modellansicht und Bildschirmfotos mit Playwright |
 
