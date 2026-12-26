@@ -24,7 +24,11 @@ export function autopilot(dog, flock, land, mem = {}) {
       if (d < bd) { bd = d; pick = g; }
     }
     // take strays to the flock when they are not already on the way to the goal
-    if (pick && !(land.goalDist(pick.x, pick.z) < goalD - 25 && main.n > 5)) { tgt = pick; dest = [main.x, main.z]; mem.pick = pick; }
+    // fetching one after another from the edge of a big flock can go on for ever: after a while drive on with the rest
+    const t = (mem.t = (mem.t || 0) + 1);
+    if (!mem.best || strays.length < mem.best.n || Math.abs(main.n - mem.best.m) > 6) mem.best = { n: strays.length, m: main.n, t };
+    if (t - mem.best.t > 30 * 60 && main.n > 5) { mem.on = t + 30 * 25; mem.best = null; }
+    if (pick && !(mem.on > t) && !(land.goalDist(pick.x, pick.z) < goalD - 25 && main.n > 5)) { tgt = pick; dest = [main.x, main.z]; mem.pick = pick; }
   }
   drive(dog, tgt, dest, flock, land, mem);
   return undefined;
@@ -52,7 +56,17 @@ function drive(dog, tgt, dest, flock, land, mem) {
   if (!mem.at || Math.hypot(tgt.x - mem.at.x, tgt.z - mem.at.z) > 2) mem.at = { x: tgt.x, z: tgt.z, n: 0 };
   mem.at.n++;
   const back = (Math.min(tgt.r, 13) + (behind ? 0.5 : 5)) * (behind ? Math.max(0.35, 1 - Math.max(0, mem.at.n - 90) / 200) : 1);
-  dog.go(tgt.x - (dx / l) * back, tgt.z - (dz / l) * back, true);
+  const ax = tgt.x - (dx / l) * back, az = tgt.z - (dz / l) * back;
+  // running to and fro in a corner, such as inside a ruin: take the open way out before trying again
+  if (!mem.din || Math.hypot(dog.x - mem.din.x, dog.z - mem.din.z) > 7 || Math.hypot(ax - dog.x, az - dog.z) < 6) mem.din = { x: dog.x, z: dog.z, n: 0 };
+  if (++mem.din.n > 200) {
+    let x = dog.x, z = dog.z;
+    for (let k = 0; k < 4; k++) { if (!land.goalDir(x, z, out)) break; x += out.x; z += out.z; }
+    if (x === dog.x && z === dog.z) { const a = Math.floor(mem.din.n / 50) * 2.4; x += Math.cos(a) * 3; z += Math.sin(a) * 3; } // no way for sheep in here: try all sides
+    dog.go(x + (x - dog.x), z + (z - dog.z), true);
+    return;
+  }
+  dog.go(ax, az, true);
 }
 
 /** The second dog: fetches small bunches the player is not looking after, and otherwise stays close. */

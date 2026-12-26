@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { shared, FOG_VERTEX_PARS, FOG_FRAGMENT_PARS } from '../gfx/globals.js';
 import { glsl } from '../gfx/geo.js';
-import { makeRng } from '../core.js';
+import { makeRng, smooth } from '../core.js';
 import { makeFoamTexture, makePuffTexture } from '../gfx/textures.js';
 import { SIZE, HALF } from './land.js';
 import { SWELL, shoreMap, sprayPoints } from './shore.js';
@@ -56,7 +56,7 @@ export class Water {
     });
     if (land.level.coast) this.#sea(land, quality);
     for (const r of land.rivers) this.#river(land, r);
-    for (const l of land.level.lakes || []) this.#lake(l);
+    for (const l of land.lakes) this.#lake(l);
   }
 
   #material(vertex, fragment) {
@@ -258,25 +258,27 @@ export class Water {
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
       const drop = Math.max(0, r.y[Math.max(0, i - 1)] - r.y[Math.min(n - 1, i + 1)]) / 5;
       if (i) along += Math.hypot(x - r.pts[i - 1][0], z - r.pts[i - 1][1]);
+      const still = Math.min(1, ...land.lakes.filter((l) => l.pond).map((l) => smooth(0.72, 0.98, Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz)))) * smooth(540, 440, Math.max(Math.abs(x), Math.abs(z))); // loses itself in a pond, or in the haze far away
       for (const s of [-1, 0, 1]) {
-        const w = s * (r.width / 2) * 1.5;
+        const w = s * (r.width / 2) * (r.ford ? 2.1 : 1.5);
         pos.push(x + nx * w, r.y[i], z + nz * w);
-        uv.push(s * 1.5, along, Math.min(1, drop * 4));
+        uv.push(s * 1.5, along, Math.min(1, drop * 4), still);
       }
       if (i < n - 1) for (const o of [0, 1]) { const k = i * 3 + o; idx.push(k, k + 1, k + 3, k + 1, k + 4, k + 3); }
     }
-    const g = new THREE.BufferGeometry();
+    const brook = r.ford, g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aFlow', new THREE.Float32BufferAttribute(uv, 3));
+    g.setAttribute('aFlow', new THREE.Float32BufferAttribute(uv, 4));
     g.setIndex(idx);
     const m = this.#material(/* glsl */ `
-      attribute vec3 aFlow; varying vec3 vFlow;
+      attribute vec4 aFlow; varying vec4 vFlow;
       void main(){ vFlow = aFlow; vWPos = position; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.0); }`, /* glsl */ `
-      varying vec3 vFlow;
+      varying vec4 vFlow;
       void main(){
-        vec2 p = vWPos.xz; float t = uTime;
-        float depth = vWPos.y - bed(p);
-        float ac = vFlow.x, al = vFlow.y, steep = vFlow.z;
+        vec2 p = vWPos.xz; float t = uTime*${brook ? '1.5' : '1.0'};
+        float depth = (vWPos.y - bed(p))*${brook ? '2.2' : '1.0'};
+        depth = mix(0.9*(1.0 - vFlow.x*vFlow.x*0.5), depth, inLand(p)); // beyond the map the bed is only guessed
+        float ac = vFlow.x, al = vFlow.y*${brook ? '2.4' : '1.0'}, steep = vFlow.z;
         float sp = 1.0 + steep*2.0;
         float wob = texture2D(uNoise, vec2(ac*0.10, al*0.012 - t*0.012)).r;
         float s1 = texture2D(tBrush, vec2(ac*0.55 + wob*0.35, al*0.030 - t*0.085*sp)).r;
@@ -287,19 +289,24 @@ export class Water {
         float fr = 0.04 + 0.96*pow(1.0 - max(dot(N,V),0.0), 5.0);
         vec3 col = mix(${glsl('#5f8a78')}, ${glsl('#1f4a56')}, smoothstep(0.10, 0.80, depth));
         col *= 0.60 + 0.80*s1;
-        col = mix(col, skyMirror(reflect(-V,N)), clamp(fr*0.85 + 0.10, 0.0, 0.75));
+        col = mix(col, skyMirror(reflect(-V,N)), clamp(fr*0.85 + 0.10, 0.0, ${brook ? '0.45' : '0.75'}));
         vec3 H = normalize(V + uSunDir);
         col += uSunCol*pow(max(dot(N,H),0.0), 60.0)*0.35;
         col *= mix(0.72, 1.0, cloudShade(p));
+        ${brook ? `// clear and shallow: pebbles show through, light runs over them in a bright net
+        float peb = texture2D(tBrush, p*0.62 + (s1 - 0.5)*0.05).r, net = texture2D(uNoise, p*0.24 + vec2(t*0.03, -t*0.022)).g - texture2D(uNoise, p.yx*0.21 - vec2(t*0.026, t*0.018)).r;
+        vec3 stones = mix(${glsl('#4d5236')}, ${glsl('#b3a57c')}, smoothstep(0.3, 0.7, peb))*(0.55 + 0.35*uSunCol);
+        col = mix(col, stones, smoothstep(0.75, 0.15, depth)*0.5*(1.0 - fr));
+        col += uSunCol*smoothstep(0.075, 0.0, abs(net))*0.16*cloudShade(p)*smoothstep(0.05, 0.3, depth);` : ''}
         // white water: threads in the current, collars at the bank and around stones
-        float foam = smoothstep(0.70, 0.90, s1*0.55 + s2*0.45)*0.6;
-        foam = max(foam, smoothstep(0.30 + steep*0.5, 0.04, depth + (s2-0.5)*0.26)*0.85);
+        float foam = smoothstep(0.70, 0.90, s1*0.55 + s2*0.45)*${brook ? '0.26' : '0.6'};
+        foam = max(foam, smoothstep(0.30 + steep*0.5, 0.04, depth + (s2-0.5)*0.26)*${brook ? '0.26' : '0.85'});
         float ring = texture2D(tDirt, (p + vec2(s2 - 0.5, s1 - 0.5)*0.45)/${SIZE.toFixed(1)} + 0.5).b;
         foam = max(foam, smoothstep(0.12, 0.62, ring)*(0.25 + 0.75*smoothstep(0.25, 0.7, s2*0.6 + s1*0.4)));
         foam = max(foam, steep*smoothstep(0.42, 0.62, s2*0.6+s1*0.4));
         col = mix(col, ${glsl('#eaf3f0')}*(0.5 + 0.42*uSunCol), foam);
         float alpha = max(mix(0.40, 0.94, smoothstep(0.0, 0.7, depth)), foam) * smoothstep(0.0, 0.08, depth);
-        gl_FragColor = vec4(col, max(alpha, steep*0.9*step(0.0, depth)));
+        gl_FragColor = vec4(col, max(alpha, steep*0.9*step(0.0, depth))*vFlow.w);
         ${OUT}
       }`);
     m.side = THREE.DoubleSide;
@@ -309,7 +316,7 @@ export class Water {
   }
 
   #lake(l) {
-    const g = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2).scale(l.rx, 1, l.rz).translate(l.x, l.y, l.z);
+    const g = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2).scale(l.rx * (l.pond ? 1.12 : 1), 1, l.rz * (l.pond ? 1.12 : 1)).translate(l.x, l.y, l.z);
     const m = this.#material(/* glsl */ `
       void main(){ vWPos = position; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.0); }`, /* glsl */ `
       void main(){
@@ -317,14 +324,20 @@ export class Water {
         float depth = vWPos.y - bed(p);
         float n1 = texture2D(uNoise, p*vec2(0.02,0.05) + t*0.006).r, n2 = texture2D(uNoise, p*vec2(0.05,0.14) - t*0.012).g;
         vec3 N = normalize(vec3((n1-0.5)*0.12, 1.0, (n2-0.5)*0.22));
+        ${l.pond ? `// now and then a fish or a drop sends out a ring
+        for (int i = 0; i < 2; i++) {
+          vec2 q = p*0.24 + float(i)*vec2(0.5, 0.37), id = floor(q); float h = fract(sin(dot(id + float(i)*7.0, vec2(12.99, 78.23)))*43758.5), a = fract(t*0.11 + h*9.0)*2.4 + 9.0*step(0.45, fract(h*31.0 + floor(t*0.11 + h*9.0)*0.37));
+          vec2 d = (fract(q) - 0.5 - (vec2(h, fract(h*17.0)) - 0.5)*0.3)/0.24; float l = length(d), w = sin((l - a)*13.0)*smoothstep(0.42, 0.0, abs(l - a))*smoothstep(1.7, 0.2, a);
+          N = normalize(N + vec3(d.x, 0.0, d.y)/max(l, 0.05)*w*0.22);
+        }` : ''}
         vec3 V = normalize(cameraPosition - vWPos);
-        vec3 col = mix(${glsl('#46706a')}, ${glsl('#1e4a62')}, smoothstep(0.0, 1.0, depth));
+        vec3 col = mix(${glsl(l.pond ? '#6a7446' : '#46706a')}, ${glsl(l.pond ? '#1d4446' : '#1e4a62')}, smoothstep(0.0, ${l.pond ? '0.7' : '1.0'}, depth));
         float fr = pow(1.0 - max(dot(N,V),0.0), 3.0);
-        col = mix(col, skyMirror(reflect(-V,N))*0.92, clamp(0.25 + fr, 0.0, 0.85));
+        col = mix(col, skyMirror(reflect(-V,N))*0.92, clamp(${l.pond ? '0.14 + fr*0.8' : '0.25 + fr'}, 0.0, 0.85)*${l.pond ? 'smoothstep(-0.15, 0.55, depth + n2*0.25 - 0.1)' : '1.0'});
         float glint = smoothstep(0.62, 0.72, n1*0.5 + n2*0.5)*0.16;
         col += glint*uSunCol;
         float edge = smoothstep(0.14, 0.03, depth + 0.03*sin(t + n1*9.0));
-        col = mix(col, ${glsl('#e6efe9')}*0.8, edge*0.5);
+        col = mix(col, ${glsl('#e6efe9')}*0.8, edge*${l.pond ? '0.12' : '0.5'});
         gl_FragColor = vec4(col, mix(0.5, 0.95, smoothstep(0.0, 0.5, depth))*smoothstep(0.0, 0.05, depth));
         ${OUT}
       }`);

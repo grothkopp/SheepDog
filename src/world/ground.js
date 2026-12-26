@@ -11,7 +11,7 @@ import { SEASONS } from '../levels/seasons.js';
 const TRAIL_N = 512, TRAIL_SIZE = 300;
 
 const GROUND = /* glsl */ `
-uniform sampler2D tCover; uniform sampler2D tBrush; uniform sampler2D tDirt; uniform sampler2D tTrail; uniform sampler2D tPaint; uniform vec3 uHero; uniform vec3 uGrass[4];
+uniform sampler2D tCover; uniform sampler2D tBrush; uniform sampler2D tDirt; uniform sampler2D tTrail; uniform sampler2D tPaint; uniform vec3 uGrass[4];
 const float LAND = ${SIZE.toFixed(1)};
 vec4 coverAt(vec2 p){
   vec4 c = textureLod(tCover, p/LAND + 0.5, 0.0);
@@ -37,7 +37,6 @@ vec3 meadow(vec2 p, vec4 c){
   vec4 pt = textureLod(tPaint, p/LAND + 0.5, 0.0);
   vec3 pc = pt.rgb/max(pt.a, 0.004);
   g = mix(g, pc*pc*(0.78 + 0.44*n3), pt.a); // stored as roots, so dark tones keep their steps
-  g *= 1.0 + 0.42*smoothstep(4.2, 0.4, length(p - uHero.xz))*step(-100.0, uHero.y); // a touch of light around the dark dog
   return g;
 }
 /** Snow lies deep in the hollows and lee, thin where the wind sweeps, and is trodden away. */
@@ -96,11 +95,13 @@ export class Ground {
     const a = 165, b = 435; // fine mesh in the middle, coarse towards the mountains
     const warp = (t) => a * t + b * t ** 5;
     const T = 8, P = new Float32Array((n + 1) ** 2 * 3), idx = [], tiles = Array.from({ length: T * T }, () => []);
+    const stride = (i) => ((a + 5 * b * ((i / n) * 2 - 1) ** 4) * 2) / n; // metres to the next point
     const inside = (v) => Math.abs(v) < HALF - 2;
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const x = warp((i / n) * 2 - 1), z = warp((j / n) * 2 - 1), k = (j * (n + 1) + i) * 3;
       P[k] = x; P[k + 2] = z;
-      P[k + 1] = inside(x) && inside(z) ? land.height(x, z) : land.shape(x, z);
+      const step = Math.max(stride(i), stride(j)), far = !(inside(x) && inside(z));
+      P[k + 1] = far ? land.shape(x, z, Math.max(0, step - 3)) : land.height(x, z);
       if (i < n && j < n) {
         const q = j * (n + 1) + i;
         const tri = [q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2];

@@ -29,8 +29,8 @@ const line = (pts) => pts.map(([x, z], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${
 
 export function drawMap(place) {
   const day = DAYS[place.id], ink = '#4a4a3c';
-  const rivers = (place.rivers || []).map((r) => `<path d="${line(spline(r.pts, 6))}" stroke="#7fa9b4" stroke-width="${r.width}" stroke-linejoin="round"/>`).join('')
-    + (place.lakes || []).map((l) => `<ellipse cx="${l.x}" cy="${l.z}" rx="${l.rx * 0.8}" ry="${l.rz * 0.8}" fill="#8db4bd"/>`).join('');
+  const rivers = (place.rivers || []).map((r) => `<path d="${line(spline(r.pts, 6))}" stroke="#7fa9b4" stroke-width="${Math.max(3, r.width)}" stroke-linejoin="round"/>`).join('')
+    + [...(place.lakes || []), ...(place.ponds || [])].map((l) => `<ellipse cx="${l.x}" cy="${l.z}" rx="${l.rx * 0.8}" ry="${l.rz * 0.8}" fill="#8db4bd"/>`).join('');
   const roads = (place.paths || []).filter((p) => p.kind !== 'foot').map((p) => `<path d="${line(spline(p.pts, 6))}" stroke="#a08a5c" stroke-width="2.2" stroke-dasharray="5 3"/>`).join('');
   const walls = (place.walls || []).map((w) => `<path d="${line(w.pts)}" stroke="${ink}" stroke-width="1.5" opacity=".55"/>`).join('');
   const woods = (place.trees || []).filter((t) => t.n > 12).map((t) => Array.from({ length: Math.min(16, Math.round(t.n / 3)) }, (_, i) => { // sunflower spread

@@ -14,7 +14,9 @@ import { Life } from './creatures/life.js';
 import { Audio } from './audio/audio.js';
 import { Rig } from './camera.js';
 import { Input } from './input.js';
+import { Lesson } from './lesson.js';
 import { UI } from './ui/ui.js';
+import { Beam } from './gfx/beam.js';
 import { Screen } from './gfx/screen.js';
 import { Ease } from './ease.js';
 import { store, save } from './ui/store.js';
@@ -32,6 +34,7 @@ export class Game {
     const params = new URLSearchParams(location.search);
     this.debug = params.has('debug');
     this.showTour = params.has('tour');
+    this.showLesson = params.has('lesson');
     if (this.debug) { this.G = G; this.snapshot = (kind) => this.#photo(kind, this.life.spots.find((s) => s.kind === kind)?.a); }
     // an iPhone never admits to more than 4 cores, so 4 is no sign of weakness
     const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4;
@@ -52,6 +55,7 @@ export class Game {
       play: (id) => this.play(id), pause: () => this.pause(), resume: () => this.resume(), restart: () => this.play(this.world.level.id, false), map: () => this.toTitle(),
       stay: () => { this.ui.show('play'); this.state = 'play'; this.staying = true; }, bark: () => this.bark(), settings: () => this.settings(), quality: () => this.quality, picture: () => ({ ...this.screen.size, fps: Math.round(1 / this.ease.dt) }),
       halt: (v) => { this.halted = v; }, listen: () => this.flock && this.audio.baa({ ...this.flock.sheep[0], x: this.audio.near.x + 4, z: this.audio.near.z - 4 }, 0.9), lookAtStray: () => this.lookAtStray(),
+      skip: () => this.#taught(), lesson: () => { store.lesson = 0; save(); this.play(LEVELS.find((l) => l.tutorial).id, false); },
     });
     this.input = new Input(canvas, {
       any: () => { this.ui.wake(); this.rig.hurry(); if (this.state === 'play') this.ui.dismissCard(); this.unlock(); }, release: () => this.dog?.release(), still: () => this.dog?.halt(), tap: (x, y) => this.tap(x, y), bark: () => this.bark(),
@@ -63,6 +67,7 @@ export class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(); if (this.state === 'play' && !this.debug) this.pause(); } else this.audio.resume(); });
     for (const e of ['pointerdown', 'pointerup']) addEventListener(e, () => this.unlock(), { capture: true }); // a finger counts as a tap only when it is lifted
     this.ring = this.#ring();
+    this.beam = new Beam();
     this.settings();
     this.resize();
   }
@@ -109,7 +114,8 @@ export class Game {
     this.herd = packs ? new Fold(this.flock.sheep, packs.sheep, this.quality) : new Woolly(this.flock.sheep, this.quality);
     for (const v of [this.pip, this.bailey, this.herd]) v?.group.traverse((o) => { o.castShadow = false; }); // they have soft shadows of their own
     this.shades = new Shades(this.land, this.mate ? [this.dog, this.mate] : [this.dog], this.flock.sheep);
-    w.scene.add(this.herd.group, this.shades.group, this.ring);
+    w.scene.add(this.herd.group, this.shades.group, this.ring, this.beam.mesh);
+    this.beam.off();
     w.ground.setDensity(this.ease.now[1]);
     this.life = new Life(w);
     w.scene.add(this.life.group);
@@ -125,6 +131,8 @@ export class Game {
     this.rig.glance = this.rig.tour = null;
     this.rig.dist = 40;
     this.rig.snap(this.dog.x - Math.sin(this.rig.yaw) * 5, this.land.ground(this.dog.x, this.dog.z), this.dog.z - Math.cos(this.rig.yaw) * 5);
+    this.lesson = null;
+    this.ui.teach(null);
     this.hintT = 0;
     this.met = false;
     this.awayT = 0;
@@ -166,7 +174,8 @@ export class Game {
     this.reloadOnResume = false;
     this.ui.show('play');
     this.ui.lastCount = '';
-    this.ui.arrive(this.world.level);
+    this.ui.arrive(this.world.level, tour);
+    if (this.world.level.tutorial && !store.lesson && (!this.debug || this.showLesson)) { this.lesson = new Lesson(this, store.control === 'direct'); if (!tour) this.ui.dismissCard(); }
     if (tour) { // first the place they all have to go to, then over to Pip
       const g = this.land.goal;
       this.rig.show({ x: g.x, z: g.z, size: g.type === 'pen' ? Math.max(g.w, g.d) * 1.8 : g.r * 2.35 }, Math.hypot(g.x - this.dog.x, g.z - this.dog.z));
@@ -300,6 +309,7 @@ export class Game {
     if (same && s.young) v = Math.max(v, r.v); // the next stroke in the same direction does not slow him before it is under way
     const far = (u < 1 ? lerp(2, 9, smooth(0.1, 1, u)) : lerp(9, 30, smooth(1, 3, u))) * lerp(0.55, 1, smooth(15, 0.35 * innerHeight, s.len));
     d.push(x / l, z / l, v, far, s.first);
+    if (s.first) this.lesson?.pushed(x / l, z / l);
     d.held = false;
     if (s.first) { this.nudges = (this.nudges || 0) + 1; if (this.nudges > 2) this.once('nudge'); }
   }
@@ -308,6 +318,18 @@ export class Game {
     this.touring = Boolean(this.rig.tour);
     this.ui.root.classList.toggle('is-tour', this.touring);
     if (!this.touring) { this.ui.dismissCard(); this.audio.shepherd('go'); }
+  }
+
+  /** Sunshine on the goal until the camera sets off, then for a moment on Pip where it arrives. */
+  #shine(dt) {
+    const { rig, beam, dog, land } = this, o = rig.tour;
+    if (o && o.t < o.hold) { this.lit = 'goal'; beam.goal(land.goal, land.ground(o.x, o.z)); beam.update(dt, o.t > 0.25 ? 1 : 0, o.t > 0.25 ? 1 : 0, 2.6); return; }
+    if (o && (rig.k < 0.72 || o.fast && rig.k < 0.5)) { beam.update(dt, 0, 0, 5); return; }
+    if (o) { this.lit = 'dog'; this.litT = 0; } else if (this.lit === 'dog' && (this.litT += dt) > 1.7) this.lit = null;
+    const at = this.lesson?.spot;
+    if (this.lit === 'dog' && !at) { beam.aim(dog.x, land.ground(dog.x, dog.z), dog.z, { r: 2.6 }); beam.update(dt, 1, 0.55, 3.2); }
+    else if (at && this.lit !== 'dog') { beam.aim(at.x, land.ground(at.x, at.z), at.z, { r: at.r }); beam.update(dt, 1, 0.5, 2.4); }
+    else beam.update(dt, 0, 0, 1.9);
   }
 
   // ---- frame ---------------------------------------------------------------------------------
@@ -373,6 +395,7 @@ export class Game {
       this.ui.pinAt(q && q.z < 1 ? q : null);
       if (!rig.tour) this.#touring();
     }
+    this.#shine(dt);
     G.uHero.value.set(dog.x, rig.tour ? -999 : dog.y + 0.6, dog.z);
     world.update(dt);
     this.pip.update(dt, land);
@@ -388,7 +411,7 @@ export class Game {
 
     if (playing) {
       this.#hud(dt);
-      this.#hints(dt);
+      if (this.lesson) this.#teach(dt); else this.#hints(dt);
       this.#notice(dt);
       if (!this.finished && flock.allHome) this.#finish(level);
     }
@@ -410,6 +433,20 @@ export class Game {
     if (m.n) { const d = Math.hypot(m.x - dog.x, m.z - dog.z); if (d > 24) { const v = this.rig.project(m.x, dog.y, m.z); list.push({ s: m, n: m.n, d, seen: Math.abs(v.x) < 1 && Math.abs(v.y) < 1, b: this.#bearing(m.x, m.z) }); } }
     const [gx, gz] = g.gateMid || [g.x, g.z];
     this.ui.frame(dt, { home: flock.home, total: flock.sheep.length, strays: list, goal: { b: this.#bearing(gx, gz), d: Math.hypot(gx - dog.x, gz - dog.z) } });
+  }
+
+  get moveHint() { return MOVE[store.control]; }
+  #teach(dt) {
+    this.hintT = 0;
+    const q = this.lesson.update(dt);
+    if (q) this.ui.teach(q); else this.#taught();
+  }
+  #taught() {
+    this.lesson = null;
+    store.lesson = 1;
+    for (const k of ['nudge', 'hold', 'move', 'speed']) store.hints[k] = 1;
+    save();
+    this.ui.teach(null);
   }
 
   /** Help appears only when somebody seems to need it, and only once. */
@@ -436,6 +473,7 @@ export class Game {
     }
     if (this.awayT > 2.5) { key = 'lost'; this.wasLost = true; } else if (this.wasLost) { this.wasLost = false; store.hints.lost = (h.lost || 0) + 1; save(); }
     this.ui.hint(key);
+    if (key === 'nudge') this.ui.ghost.at(((this.ghostT = (this.ghostT || 0) + dt) % 3.2) - 0.4, [0.4, 0.6], [0.2, -0.02]); else if (this.ghostT) { this.ghostT = 0; this.ui.ghost.off(); }
   }
 
   /** Meeting an animal for the first time takes a photo for the album. */
@@ -495,12 +533,14 @@ export class Game {
     G.uFocus.value.set(a ? a.x : best.x, 0, a ? a.z : best.z, dist);
     if (a && dist < 20) this.world.sky.follow(a.x, a.y, a.z, 24);
     const hero = G.uHero.value.y; G.uHero.value.y = -999;
+    const spot = G.uSpot.value.clone(); G.uSpot.value.set(0, 0, 0, 0); this.beam.mesh.visible = false;
     this.ring.visible = false;
     const fog = G.uFog.value.clone(); // a clearer view for the picture
     if (a && dist < 20) { G.uFog.value.x *= 0.5; G.uFog.value.z *= 0.2; }
     const c = this.screen.photo(this.world.scene, cam, W, H);
     G.uFocus.value.copy(keep);
     G.uHero.value.y = hero;
+    G.uSpot.value.copy(spot); this.beam.mesh.visible = spot.z > 0;
     G.uFog.value.copy(fog);
     const src = c.toDataURL('image/jpeg', 0.82);
     store.photos[kind] = { src, at: this.world.level.place };

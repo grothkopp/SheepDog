@@ -22,7 +22,11 @@ export class Land {
   constructor(level) {
     this.level = level;
     this.rng = makeRng(level.seed);
-    this.rivers = (level.rivers || []).map((r) => ({ bank: 7, ...r, pts: spline(r.pts, 2.5) }));
+    this.rivers = (level.rivers || []).map((r) => {
+      const on = ([ax, az], [bx, bz]) => { const l = Math.hypot(ax - bx, az - bz), far = Math.max(Math.abs(ax), Math.abs(az)) > HALF; return far && Math.max(Math.abs(ax), Math.abs(az)) < 500 ? [[ax + ((ax - bx) / l) * 230, az + ((az - bz) / l) * 230]] : []; }; // out of the map it runs on to the horizon
+      const p = r.pts, n = p.length;
+      return { bank: 7, ...r, pts: spline([...on(p[0], p[1]), ...p, ...on(p[n - 1], p[n - 2])], 2.5) };
+    });
     this.paths = (level.paths || []).map((p) => ({ kind: 'cart', strength: 0.8, fade: [0, 0], ...p, pts: spline(p.pts, 2.5) }));
     this.walls = (level.walls || []).map((w) => ({ kind: 'wall', ...w, pts: w.straight ? w.pts : spline(w.pts, 1.6, w.closed) }));
     this.bridges = (level.bridges || []).map((b) => ({ len: 11, width: 4.2, yaw: 0, ...b }));
@@ -34,8 +38,11 @@ export class Land {
     this.goals = Object.fromEntries(Object.entries(level.goals || { main: level.goal }).map(([k, g]) => [k, { ...g }]));
     this.goal = this.goals[level.to] || this.goals.main;
     for (const g of Object.values(this.goals)) this.#pen(g);
+    // a pond lies as low as the lowest point of its rim
+    this.lakes = [...(level.lakes || []), ...(level.ponds || []).map((p) => ({ deep: 1.1, ...p, pond: 1, y: Math.min(...Array.from({ length: 24 }, (_, i) => this.base(p.x + Math.cos(i / 24 * TAU) * p.rx * 1.25, p.z + Math.sin(i / 24 * TAU) * p.rz * 1.25))) - 0.25 }))];
     this.#riverLevels();
     this.#heights();
+    this.#terraces();
     this.#placeBridges();
     this.#nooks();
     this.#cover();
@@ -82,8 +89,9 @@ export class Land {
     for (const r of this.rivers) {
       const y = [];
       let prev = Infinity;
+      const [ex, ez] = r.pts[r.pts.length - 1], low = this.lakes.find((l) => l.pond && Math.hypot((ex - l.x) / l.rx, (ez - l.z) / l.rz) < 1)?.y ?? 0.02; // a brook ends in its pond
       for (const [x, z] of r.pts) {
-        prev = Math.max(0.02, Math.min(prev, this.base(x, z) - (r.depth ?? 0.7)));
+        prev = Math.max(low, Math.min(prev, this.base(x, z) - (r.depth ?? 0.7)));
         y.push(prev);
       }
       for (let k = 0; k < 3; k++) {
@@ -93,26 +101,34 @@ export class Land {
       r.y = y;
       let mx = -Infinity, Mx = Infinity, mz = -Infinity, Mz = Infinity;
       for (const [px, pz] of r.pts) { mx = Math.max(mx, px); Mx = Math.min(Mx, px); mz = Math.max(mz, pz); Mz = Math.min(Mz, pz); }
-      r.box = [Mx - 25, mx + 25, Mz - 25, mz + 25];
+      r.box = [Mx - 45, mx + 45, Mz - 45, mz + 45];
     }
   }
 
-  /** Full terrain height including river beds (slow, used to fill the grid and the far mesh). */
-  shape(x, z) {
+  /** Full terrain height including river beds (slow, used to fill the grid and the far mesh). `wide`: broader beds for a coarse mesh that would miss them. */
+  shape(x, z, wide = 0) {
     let h = lerp(this.base(x, z), -12, smooth(480, 590, Math.max(Math.abs(x), Math.abs(z))));
     const o = this._o || (this._o = {});
     for (const r of this.rivers) {
       if (x < r.box[0] || x > r.box[1] || z < r.box[2] || z > r.box[3]) continue;
       polyDist(r.pts, x, z, o);
-      const hw = (r.width / 2) * (0.85 + 0.45 * noise2(x * 0.09 + 3, z * 0.09));
+      const hw = (r.width / 2) * (0.85 + 0.45 * noise2(x * 0.09 + 3, z * 0.09)) + wide;
       if (o.d > hw + r.bank) continue;
       const wy = lerp(r.y[o.i], r.y[Math.min(o.i + 1, r.y.length - 1)], o.t);
-      const target = o.d < hw ? wy - 0.85 * (1 - (o.d / hw) ** 2) : lerp(wy + 0.05, wy + 0.5, smooth(hw, hw + 2, o.d));
+      const target = o.d < hw ? wy - (r.bed ?? 0.85) * (1 - (o.d / hw) ** 2) : lerp(wy + 0.05, wy + 0.5, smooth(hw, hw + (r.ford ? 1 : 2), o.d));
       if (o.d < hw) h = Math.min(h, target);
       else if (h > wy - 2.5) h = lerp(Math.min(target, Math.max(h, wy + 0.1)), h, smooth(hw + 0.8, hw + r.bank, o.d));
     }
+    for (const l of this.lakes) if (l.pond) {
+      const d = this.#rim(l, x, z);
+      if (d < 1) h = Math.min(h, l.y - l.deep * (1 - d * d));
+      else if (d < 1.9) h = Math.min(h, lerp(l.y + 1.6 * (d - 1), h, smooth(1.05, 1.7, d)));
+    }
     return h;
   }
+
+  /** How far out in a pond: 0 in the middle, 1 at the water's edge, which is a little uneven. */
+  #rim(l, x, z) { return Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) * (1.16 - 0.34 * noise2(x * 0.16 + 5, z * 0.16)); }
 
   #heights() {
     const H = (this.H = new Float32Array(SIZE * SIZE));
@@ -122,13 +138,8 @@ export class Land {
       const x = i + 0.5 - HALF, z = j + 0.5 - HALF, k = j * SIZE + i;
       H[k] = this.shape(x, z);
     }
-    for (const l of this.level.lakes || []) {
-      this.#cells(l.x, l.z, Math.max(l.rx, l.rz), (k, x, z) => {
-        if (Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) < 1) W[k] = l.y;
-      });
-    }
     for (const r of this.rivers) {
-      const R = r.width / 2 + 5;
+      const R = r.width / 2 + (r.ford ? 2.8 : 5);
       for (let i = 0; i < r.pts.length; i++) {
         const [px, pz] = r.pts[i];
         this.#cells(px, pz, R, (k, x, z) => {
@@ -136,6 +147,25 @@ export class Land {
           if (o.d < R) W[k] = lerp(r.y[o.i], r.y[Math.min(o.i + 1, r.y.length - 1)], o.t);
         });
       }
+    }
+    for (const l of this.lakes) {
+      this.#cells(l.x, l.z, Math.max(l.rx, l.rz) * 1.4, (k, x, z) => {
+        if (Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) < (l.pond ? 1.3 : 1)) W[k] = l.pond ? Math.max(l.y, W[k] - 9 * (W[k] < l.y)) : l.y;
+      });
+    }
+  }
+
+  /** Every house stands on a small terrace, so that no door opens into the hillside. */
+  #terraces() {
+    for (const q of this.houses) {
+      const c = Math.cos(q.yaw || 0), s = Math.sin(q.yaw || 0), a = q.w / 2 + 1.6, b = q.d / 2 + 0.6;
+      let y = 0, n = 0;
+      for (let u = -1; u <= 1; u += 0.5) for (let v = -1; v <= 1; v += 0.5) { y += this.height(q.x + u * a * c + v * b * s, q.z - u * a * s + v * b * c); n++; }
+      y /= n;
+      this.#cells(q.x, q.z, q.d / 2 + 8, (k, x, z) => {
+        const dx = x - q.x, dz = z - q.z, u = Math.max(0, Math.abs(dx * c - dz * s) - a), v = Math.max(0, Math.abs(dx * s + dz * c) - b), f = smooth(4.5, 0.3, Math.hypot(u, v));
+        if (f > 0 && this.H[k] > this.W[k] + 0.5) this.H[k] = Math.max(this.W[k] + 0.5, lerp(this.H[k], y, f));
+      });
     }
   }
 
@@ -536,6 +566,7 @@ export class Land {
         const dx = x - b.x, dz = z - b.z;
         if (Math.abs(dx * b.c + dz * b.s) < b.len / 2 + 0.5 && Math.abs(-dx * b.s + dz * b.c) < b.width / 2) wet = steepS = deep = false;
       }
+      for (const q of this.rivers) if (q.ford && wet && h > w - 0.6 && polyDist(q.pts, x, z, this._o).d < q.width) wet = false; // a brook is no more than wet feet
       for (const f of lv.fords || []) if (Math.hypot(x - f[0], z - f[1]) < f[2]) wet = false;
       sheepMask[k] = out || wet || steepS ? 1 : 0;
       dogMask[k] = out || deep || steep ? 1 : 0;

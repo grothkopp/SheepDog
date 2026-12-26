@@ -268,16 +268,19 @@ export class Buildings {
 
   /** Upturned currach on the strand, tarred black as they are in Connemara. */
   #currach(q) {
-    const b = new Builder({ aGlow: 1 }), n = 12, tar = rgb('#24272a'), rib = rgb('#8d6d48'), rows = [];
+    const b = new Builder({ aGlow: 1 }), n = 12, tar = rgb('#4b5257'), rib = rgb('#8d6d48'), rows = [];
     for (let i = 0; i <= n; i++) {
       const t = i / n, x = lerp(-2.7, 2.7, t), w = 0.62 * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.14)) ** 0.55, k = 0.62 + (t > 0.8 ? -(t - 0.8) * 1.6 : 0);
-      rows.push(Array.from({ length: 9 }, (_, j) => { const a = (j / 8) * Math.PI; return b.vert([x, Math.sin(a) * k + 0.1, Math.cos(a) * w], [0, Math.sin(a), Math.cos(a)], j === 0 || j === 8 ? rib : tar); }));
+      rows.push(Array.from({ length: 9 }, (_, j) => { const a = (j / 8) * Math.PI; return b.vert([x, Math.sin(a) * k + 0.1, Math.cos(a) * w], [0, Math.sin(a), Math.cos(a)], j === 0 || j === 8 ? rib : tar.map((v) => v * (0.62 + 0.75 * Math.sin(a) ** 2) * (i % 2 ? 0.8 : 1.12))); }));
     }
-    for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) b.quad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]);
-    b.tube([[-2, 0.12, 1.1, 0.04], [2, 0.16, 1.25, 0.04]], 5, rib);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) b.quad(rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]);
+    for (const e of [0, 8]) b.tube(rows.map((_, i) => { const t = i / n, w = 0.64 * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.14)) ** 0.55; return [lerp(-2.7, 2.7, t), 0.12, e ? -w : w, 0.05]; }), 5, rib); // gunwales
+    b.tube([[-2.6, 0.62, 0, 0.03], [0, 0.75, 0, 0.035], [1.6, 0.73, 0, 0.03]], 5, rib); // keel
+    for (const v of [1.1, 1.35]) { b.tube([[-2, 0.1, v, 0.035], [1.1, 0.12, v + 0.1, 0.035]], 5, rib); b.box(1.1, 0.06, v + 0.03, 2.1, 0.1, v + 0.19, rib); } // the oars
     const m = mesh(b);
     m.position.set(q.x, this.land.height(q.x, q.z), q.z);
-    m.rotation.set(0.08, q.yaw, 0.05);
+    const L = this.land, up = new THREE.Vector3(L.height(q.x - 1, q.z) - L.height(q.x + 1, q.z), 2, L.height(q.x, q.z - 1) - L.height(q.x, q.z + 1)).normalize(); // lies as the ground lies
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, q.yaw, 0.03)));
     this.group.add(m);
   }
 
