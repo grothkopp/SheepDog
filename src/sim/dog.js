@@ -23,7 +23,7 @@ export class Dog {
     this.high = 1.5;         // how high the leap goes
     this.swim = 0;
     this.barkT = 9;
-    this.guard = false;      // told to stay where he is and keep the sheep off
+    this.guard = false;      // set down to keep the sheep off, until he is sent somewhere again
     this.post = 0;           // 0..1: how much he is doing that
     this.wag = 0;
     this.gaze = null;        // point of interest for the head
@@ -32,6 +32,7 @@ export class Dog {
 
   /** gain 0..1: how eager; derived from finger distance by the caller, or null for automatic. */
   go(x, z, held) {
+    this.guard = false;
     this.run = null;
     this.target = { x, z };
     this.held = held;
@@ -39,8 +40,11 @@ export class Dog {
   }
   release() { this.held = false; }
   halt() { this.run = this.target = null; }
+  /** Lie down here and let no sheep past. */
+  settle() { this.halt(); this.release(); this.guard = true; this.served = false; }
   /** A push from the player: off he goes at once, v m/s fast and `left` metres far. A new push replaces the old one. */
   push(x, z, v, left, first = false) {
+    this.guard = false;
     const r = this.run, along = r ? r.x * x + r.z * z : -1, sharp = !r || this.vx * x + this.vz * z < 0;
     if (r && !first && along > 0) { // small changes of direction are mostly tremble and count little, real turns count fully
       const k = lerp(0.07, 0.6, smooth(0.985, 0.6, along));

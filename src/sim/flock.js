@@ -48,8 +48,13 @@ export class Flock {
       l.mother = best;
       l.size = 0.58;
     }
-    const l = land.level.lure; // who starts in there has had enough of it
-    if (l) for (const s of this.sheep) s.fed = Math.hypot(s.x - l.to[0], s.z - l.to[1]) < l.field;
+    const l = land.level.lure;
+    if (l) {
+      for (const s of this.sheep) s.fed = s.inside = Math.hypot(s.x - l.to[0], s.z - l.to[1]) < l.field; // who starts there knows it already
+      const rest = this.sheep.filter((s) => !s.fed).sort((p, q) => p.tone - q.tone); // a few with a mind of their own
+      for (const s of rest.slice(0, Math.min(8, Math.round(rest.length * 0.3)))) s.wilful = true;
+    }
+    this.outing = false; // the ones inside may come out by themselves now
     this.#cluster();
   }
 
@@ -255,6 +260,11 @@ export class Flock {
           if (ed > 2.6) { tx = ex / ed; tz = ez / ed; speed = 1.5; }
           if (rng() < dt * 0.10 && s.hop <= 0) s.hopV = rng.range(2, 3);
         }
+        if (this.outing && s.inside && !this.shut(dogs)) { // out through the gap, at an easy trot
+          const l = land.level.lure, past = (s.x - l.gap[0]) * (l.out[0] - l.gap[0]) + (s.z - l.gap[1]) * (l.out[1] - l.gap[1]) > 0;
+          const [ax, az] = past ? l.out : l.gap, ex = ax - s.x, ez = az - s.z, ed = Math.hypot(ex, ez) || 1;
+          if (past && ed < 5) s.inside = false; else { tx = ex / ed; tz = ez / ed; speed = 2.1 * s.pace; s.lieWish = 0; }
+        }
         if (s.home) { // settle around the middle of the pasture
           const ex = goal.x - s.x, ez = goal.z - s.z, ed = Math.hypot(ex, ez), R = goal.r ? goal.r * 0.7 : Math.min(goal.w, goal.d) * 0.36;
           if (ed > R) { tx = ex / ed; tz = ez / ed; speed = 0.9; s.lieWish = 0; }
@@ -338,19 +348,22 @@ export class Flock {
     this.home = homeCount;
   }
 
-  /** Something good to eat behind an open gap: one in three slips in there, once, unless a dog lies on guard. */
+  /** Where a wrong turning lies beside the way (level.lure) a few take it, each of them once, unless a dog lies on guard there. */
   #tempted(s, dt, dogs, out) {
     const l = this.land.level.lure;
-    if (s.home || s.fed || s.tone > 0.34) return false;
-    const [x, z] = l.gap, d = Math.hypot(x - s.x, z - s.z), dt2 = Math.hypot(l.to[0] - s.x, l.to[1] - s.z);
-    if (dt2 < l.field * 0.55 || s.lured > 16) { s.fed = true; s.stress *= 0.4; return false; }
-    if (d > l.r && !(s.lured > 0 && d < l.r * 2) || dogs.some((q) => q.post > 0.4 && Math.hypot(q.x - x, q.z - z) < GUARD - 1)) return false;
+    if (!s.wilful || s.home || s.fed) return false;
+    const [x, z] = l.gap, d = Math.hypot(x - s.x, z - s.z), there = Math.hypot(l.to[0] - s.x, l.to[1] - s.z);
+    if (there < Math.min(9, l.field * 0.55) || s.lured > 18) { s.fed = true; s.stress *= 0.4; return false; }
+    if ((d > l.r && !(s.lured > 0 && d < l.r * 2)) || this.shut(dogs)) return false;
+    if (!s.lured) this.events.push({ type: 'astray', sheep: s });
     s.lured = (s.lured || 0) + dt;
     const past = d < 3 || (s.x - x) * (l.to[0] - x) + (s.z - z) * (l.to[1] - z) > 0; // through the gap already
     const [ax, az] = past ? l.to : l.gap, e = Math.hypot(ax - s.x, az - s.z) || 1;
     out.x = (ax - s.x) / e; out.z = (az - s.z) / e;
     return true;
   }
+  /** Does one of the dogs lie on guard in the gap? */
+  shut(dogs) { const l = this.land.level.lure; return Boolean(l) && [].concat(dogs).some((q) => q.post > 0.4 && Math.hypot(q.x - l.gap[0], q.z - l.gap[1]) < GUARD - 1); }
 
   #walled(ax, az, bx, bz) {
     const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.8), o = this._w || (this._w = {});
