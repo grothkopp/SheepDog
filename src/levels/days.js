@@ -6,7 +6,8 @@
 //   way     the way drawn on the little map: from the flock to the goal
 //   sheep   groups { x, z, n, r }; the flocks grow from one level to the next (test/year.test.js)
 //   mate    where the second dog starts
-//   guard   the dog not led lies on guard and sheep go round him; lure: { gap, r, to, field } is a field that draws them in when nobody does
+//   lure    a wrong turning beside the way: some sheep near its gap run in to `to`, unless a dog lies on guard there. Who starts within `field` of it stays put
+//   duet    the introduction to the two dogs happens here; the sheep in the field then leave by `out`
 //   life    what is different from the place's own animals
 export const TIMES = ['morning', 'noon', 'afternoon'];
 
@@ -69,18 +70,17 @@ export const DAYS = {
   ceann: {
     morning: {
       to: 'hill', yaw: -1.46, moods: ['harvestmist', 'harvest'], sun: [[74, 20], [118, 36]],
-      // Trial: Bailey does not help by himself here but keeps guard where he is left. He starts in the gap of the stubble field.
-      guard: true, mate: [38, -12], lure: { gap: [38, -12], r: 15, to: [40, -30], field: 21 },
+      mate: [-66, 24], duet: true, lure: { gap: [38, -12], r: 15, to: [40, -30], field: 21, out: [46, 1] },
       sheep: [{ x: -34, z: -8, n: 20, r: 12 }, { x: 22, z: 32, n: 16, r: 11 }, { x: 42, z: -34, n: 14, r: 9 }, { x: -12, z: 56, n: 6, r: 5 }, { x: 104, z: -20, n: 4, r: 3 }], dog: [-61, 28],
       way: [[-34, -8], [2, 8], [36, 0], [70, -5], [94, 1], [121, 5]],
     },
     noon: {
-      to: 'field', yaw: 1.6, moods: ['harvest', 'heat'], sun: [[178, 50], [212, 46]], mate: [100, 44], life: { farmer: [20, 96] },
+      to: 'field', yaw: 1.6, moods: ['harvest', 'heat'], sun: [[178, 50], [212, 46]], mate: [100, 44], lure: { gap: [37, 95], r: 15, to: [36, 108], field: 10 }, life: { farmer: [20, 96] },
       sheep: [{ x: 84, z: 70, n: 14, r: 7 }, { x: 88, z: 36, n: 12, r: 7 }, { x: 22, z: 32, n: 20, r: 12 }, { x: -4, z: 98, n: 8, r: 6 }, { x: 40, z: -34, n: 10, r: 8 }, { x: 95, z: -28, n: 4, r: 3 }], dog: [99, 52],
       way: [[86, 54], [62, 86], [28, 90], [0, 88], [-22, 66], [-48, 60]],
     },
     afternoon: {
-      to: 'tree', yaw: 0, moods: ['thunder', 'golden'], sun: [[262, 34], [288, 18]], mate: [-30, 100],
+      to: 'tree', yaw: 0, moods: ['thunder', 'golden'], sun: [[262, 34], [288, 18]], mate: [-30, 100], lure: { gap: [21, -34], r: 15, to: [40, -35], field: 20 },
       sheep: [{ x: -44, z: 58, n: 14, r: 11 }, { x: 22, z: 32, n: 16, r: 11 }, { x: -34, z: -8, n: 16, r: 12 }, { x: 42, z: -34, n: 14, r: 10 }, { x: 88, z: 40, n: 6, r: 5 }, { x: -10, z: 82, n: 5, r: 4 }, { x: 14, z: -70, n: 5, r: 4 }],
       dog: [-22, 104], way: [[-24, 76], [-8, 36], [2, 8], [12, -30], [28, -84], [32, -111]],
     },
@@ -88,17 +88,17 @@ export const DAYS = {
   // ---- autumn: down the valley to the water meadow, over the bridge to the farm, into the beech wood
   bridge: {
     morning: {
-      to: 'lough', yaw: -1.55, moods: ['valleyfog', 'octgold'], sun: [[102, 13], [124, 26]], mate: [-97, -18],
+      to: 'lough', yaw: -1.55, moods: ['valleyfog', 'octgold'], sun: [[102, 13], [124, 26]], mate: [-97, -18], lure: { gap: [-15, -41], r: 16, to: [-7, -61], field: 10 },
       sheep: [{ x: -74, z: -20, n: 32, r: 14 }, { x: -36, z: -36, n: 14, r: 9 }, { x: 28, z: -62, n: 12, r: 8 }, { x: 72, z: -50, n: 8, r: 6 }, { x: -44, z: -102, n: 6, r: 5 }, { x: 6, z: 62, n: 12, r: 7 }], dog: [-97, -26],
       way: [[-74, -20], [-34, -28], [4, -24], [46, -27], [80, -25], [117, -30]],
     },
     noon: {
-      to: 'farm', yaw: 0, moods: ['drizzle', 'october'], sun: [[200, 34], [208, 24]], mate: [18, 86],
+      to: 'farm', yaw: 0, moods: ['drizzle', 'october'], sun: [[200, 34], [208, 24]], mate: [18, 86], lure: { gap: [-13, -43], r: 14, to: [-7, -61], field: 10 },
       sheep: [{ x: -4, z: 64, n: 38, r: 15 }, { x: 34, z: 56, n: 20, r: 10 }, { x: -44, z: 50, n: 18, r: 9 }, { x: 30, z: -24, n: 7, r: 6 }, { x: -72, z: 24, n: 6, r: 5 }, { x: 82, z: 62, n: 4, r: 3 }],
       dog: [12, 82], way: [[-4, 64], [2, 36], [0, 6], [-10, -26], [-28, -60], [-30, -75]],
     },
     afternoon: {
-      to: 'glade', yaw: 1.7, moods: ['gale', 'ember'], sun: [[258, 24], [276, 11]], mate: [106, 60], life: { crows: 12 },
+      to: 'glade', yaw: 1.7, moods: ['gale', 'ember'], sun: [[258, 24], [276, 11]], mate: [106, 60], lure: { gap: [8, 76], r: 21, to: [18, 104], field: 14 }, life: { crows: 12 },
       sheep: [{ x: 70, z: 50, n: 34, r: 14 }, { x: 20, z: 54, n: 18, r: 11 }, { x: 62, z: 96, n: 14, r: 9 }, { x: -20, z: 84, n: 12, r: 9 }, { x: -52, z: 48, n: 9, r: 8 }, { x: 14, z: -26, n: 16, r: 8 }], dog: [102, 52],
       way: [[70, 50], [28, 54], [-10, 62], [-46, 62], [-88, 74], [-120, 86]],
     },
@@ -106,17 +106,17 @@ export const DAYS = {
   // ---- winter: to the light on the headland, down to the winter fold, and home for the night
   home: {
     morning: {
-      to: 'light', yaw: 1.47, moods: ['icedawn', 'frost'], sun: [[122, 12], [140, 20]], mate: [82, -62],
+      to: 'light', yaw: 1.47, moods: ['icedawn', 'frost'], sun: [[122, 12], [140, 20]], mate: [82, -62], lure: { gap: [-1, -36], r: 22, to: [-1, -6], field: 12 },
       sheep: [{ x: 60, z: -54, n: 38, r: 14 }, { x: 18, z: -118, n: 24, r: 11 }, { x: -26, z: -40, n: 18, r: 9 }, { x: -52, z: -104, n: 20, r: 9 }, { x: -84, z: -46, n: 14, r: 8 }], dog: [80, -54],
       life: { starlings: 0, fox: null, boat: [-200, -20] }, way: [[60, -54], [16, -54], [-20, -58], [-56, -62], [-86, -72], [-110, -76]],
     },
     noon: {
-      to: 'fold', yaw: -2.8, moods: ['snowfall', 'snowfall'], sun: [[176, 24], [204, 22]], mate: [-122, -88],
+      to: 'fold', yaw: -2.8, moods: ['snowfall', 'snowfall'], sun: [[176, 24], [204, 22]], mate: [-122, -88], lure: { gap: [-10, -6], r: 13, to: [-32, -5], field: 20 },
       sheep: [{ x: -96, z: -80, n: 40, r: 14 }, { x: 0, z: -116, n: 26, r: 11 }, { x: 40, z: -70, n: 20, r: 9 }, { x: -34, z: -4, n: 22, r: 12 }, { x: 32, z: -14, n: 22, r: 12 }], dog: [-116, -92],
       life: { starlings: 0, fox: null, gulls: 0, farmer: [6, 114] }, way: [[-96, -80], [-54, -62], [-16, -54], [0, -8], [6, 50], [6, 96], [-14, 112], [-15, 130]],
     },
     afternoon: {
-      to: 'home', yaw: 0, moods: ['frost', 'snowdusk'], sun: [[236, 22], [250, 13]], mate: [0, 107],
+      to: 'home', yaw: 0, moods: ['frost', 'snowdusk'], sun: [[236, 22], [250, 13]], mate: [0, 107], lure: { gap: [-10, -6], r: 13, to: [-32, -5], field: 20 },
       sheep: [{ x: -28, z: 66, n: 42, r: 16 }, { x: 28, z: 66, n: 32, r: 13 }, { x: -34, z: -4, n: 32, r: 14 }, { x: 32, z: -14, n: 32, r: 14 }, { x: -40, z: 104, n: 9, r: 6 }, { x: 70, z: 44, n: 3, r: 2 }],
       dog: [6, 104], way: [[4, 88], [4, 38], [0, -10], [-14, -52], [-26, -76], [-26, -89]],
     },

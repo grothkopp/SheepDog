@@ -16,6 +16,7 @@ import { Audio } from './audio/audio.js';
 import { Rig } from './camera.js';
 import { Input } from './input.js';
 import { Lesson } from './lesson.js';
+import { Duet } from './duet.js';
 import { UI } from './ui/ui.js';
 import { Beam } from './gfx/beam.js';
 import { Screen } from './gfx/screen.js';
@@ -27,6 +28,7 @@ import { clamp, damp, lerp, smooth, noise2 } from './core.js';
 const PIXELS = [1.25, 2, 3]; // drawn pixels per point, at most, before ease.js takes some away; the display gets all it has
 /** Position of a volume slider to loudness: 0.7 is how it was mixed. */
 const loudness = (v) => (v / 0.7) ** 2;
+const TWICE = 280; // ms within which a second tap belongs to the first
 const MOVE = { direct: 'nudge', finger: 'move', stick: 'stick' };
 
 export class Game {
@@ -57,7 +59,7 @@ export class Game {
       play: (id) => this.play(id), pause: () => this.pause(), resume: () => this.resume(), restart: () => this.play(this.world.level.id, false), map: () => this.toTitle(),
       stay: () => { this.ui.show('play'); this.state = 'play'; this.staying = true; }, swap: () => { if (this.#free() && this.mate) this.swapDogs(); }, settings: () => this.settings(), quality: () => this.quality, picture: () => ({ ...this.screen.size, fps: Math.round(1 / this.ease.dt) }),
       halt: (v) => { this.halted = v; }, listen: () => this.flock && this.audio.baa({ ...this.flock.sheep[0], x: this.audio.near.x + 4, z: this.audio.near.z - 4 }, 0.9), lookAtStray: () => this.lookAtStray(),
-      skip: () => this.#taught(), lesson: () => { store.lesson = 0; save(); this.play(LEVELS.find((l) => l.tutorial).id, false); },
+      skip: () => this.#taught(), lesson: () => { store.lesson = store.duet = 0; save(); this.play(LEVELS.find((l) => l.tutorial).id, false); },
     });
     this.input = new Input(canvas, {
       any: () => { this.ui.wake(); this.rig.hurry(); if (this.state === 'play') this.ui.dismissCard(); this.unlock(); }, release: () => this.dog?.release(), still: () => this.dog?.halt(), tap: (x, y) => this.tap(x, y), bark: () => this.bark(),
@@ -69,7 +71,7 @@ export class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(); if (this.state === 'play' && !this.debug) this.pause(); } else this.audio.resume(); });
     for (const e of ['pointerdown', 'pointerup']) addEventListener(e, () => this.unlock(), { capture: true }); // a finger counts as a tap only when it is lifted
     this.ring = this.#ring();
-    this.fence = this.#ring(96); // how far a dog on guard keeps the sheep away
+    this.fences = [this.#ring(96), this.#ring(96)]; // how far a dog on guard keeps the sheep away
     this.beam = new Beam();
     this.settings();
     this.resize();
@@ -112,13 +114,15 @@ export class Game {
     // on the big headland a second dog comes along
     this.mate = level.mate ? new Dog(this.land, ...level.mate, 0.82) : null;
     this.dog.who = 'pip';
-    if (this.mate) { this.mate.who = 'bailey'; this.mate.guard = Boolean(level.guard); }
+    if (this.mate) this.mate.who = 'bailey';
     this.bailey = this.mate && collie(this.mate, true);
     if (this.bailey) w.scene.add(this.bailey.group);
     this.help = {};
     this.herd = packs ? new Fold(this.flock.sheep, packs.sheep, this.quality) : new Woolly(this.flock.sheep, this.quality);
     for (const v of [this.pip, this.bailey, this.herd]) v?.group.traverse((o) => { o.castShadow = false; }); // they have soft shadows of their own
-    w.scene.add(this.herd.group, this.ring, this.fence, this.beam.mesh);
+    w.scene.add(this.herd.group, this.ring, ...this.fences, this.beam.mesh);
+    this.pack = this.mate ? [this.dog, this.mate] : [this.dog];
+    this.ui.pair(Boolean(this.mate));
     this.beam.off();
     w.ground.setDensity(this.ease.now[1]);
     this.life = new Life(w);
@@ -138,7 +142,7 @@ export class Game {
     this.rig.snap(this.dog.x - Math.sin(this.rig.yaw) * 5, this.land.ground(this.dog.x, this.dog.z), this.dog.z - Math.cos(this.rig.yaw) * 5);
     this.lesson = null;
     this.ui.teach(null);
-    this.hintT = 0;
+    this.hintT = this.astray = 0;
     this.met = false;
     this.awayT = 0;
     this.played = 0;
@@ -180,6 +184,7 @@ export class Game {
     this.ui.lastCount = '';
     this.ui.arrive(this.world.level, tour);
     if (this.world.level.tutorial && !store.lesson && (!this.debug || this.showLesson)) { this.lesson = new Lesson(this, store.control === 'direct'); if (!tour) this.ui.dismissCard(); }
+    if (this.world.level.duet && !store.duet && (!this.debug || this.showLesson)) { this.lesson = new Duet(this); if (!tour) this.ui.dismissCard(); }
     if (tour) { // first the place they all have to go to, then over to Pip
       const g = this.land.goal;
       this.rig.show({ x: g.x, z: g.z, size: g.type === 'pen' ? Math.max(g.w, g.d) * 1.8 : g.r * 2.35 }, Math.hypot(g.x - this.dog.x, g.z - this.dog.z));
@@ -210,17 +215,26 @@ export class Game {
     this.once('tap');
   }
 
-  /** A short tap: on the other dog to take him over, on the resting one to pat him, anywhere else a bark. */
+  /**
+   * One tap barks, two set the dog down on guard. A tap on the other dog takes him over, one on the resting dog is a pat.
+   * Where there is only one dog nobody has to wait for a second tap.
+   */
   tap(nx, ny) {
     if (!this.#free()) return;
-    if (store.control === 'direct') this.dog.halt();
-    // a tap on the resting dog is a pat on the head
-    if (this.mate) {
-      const m = this.mate, q = this.rig.project(m.x, m.y + 0.7, m.z);
-      if (q.z < 1 && Math.hypot((q.x - nx) * innerWidth, (q.y - ny) * innerHeight) < 84) { this.swapDogs(); return; }
-    }
-    const d = this.dog, v = this.rig.project(d.x, d.y + 0.7, d.z);
-    if (d.speed < 0.5 && Math.hypot((v.x - nx) * innerWidth, (v.y - ny) * innerHeight) < 90) {
+    if (!this.mate) { this.#tapped(nx, ny); return; }
+    const now = performance.now(), twice = now - (this.tapT ?? -1e4) < TWICE;
+    clearTimeout(this.tapping);
+    this.tapT = twice ? -1e4 : now;
+    if (twice) { this.post(); return; }
+    if (this.#at(this.mate, nx, ny) < 70) { this.swapDogs(); return; }
+    const world = this.world;
+    this.tapping = setTimeout(() => { if (this.world === world && this.#free()) this.#tapped(nx, ny); }, TWICE);
+  }
+  /** How far from a dog is this place on the screen, in points? */
+  #at(d, nx, ny) { const v = this.rig.project(d.x, d.y + 0.7, d.z); return v.z < 1 ? Math.hypot((v.x - nx) * innerWidth, (v.y - ny) * innerHeight) : Infinity; }
+  #tapped(nx, ny) {
+    const d = this.dog;
+    if (d.speed < 0.5 && this.#at(d, nx, ny) < 90) { // a pat on the head
       d.target = null;
       d.petted = 2.6;
       this.audio.bark(d, true);
@@ -229,19 +243,24 @@ export class Game {
     } else this.bark();
   }
 
-  /** The player takes over the other dog. The first one helps out from here on, or keeps guard where he is. */
+  /** Down he goes and keeps the sheep off. The player goes on with the other one, unless he is on guard as well. */
+  post() {
+    if (!this.mate) return;
+    this.dog.settle();
+    this.once('post');
+    if (!this.mate.guard) this.swapDogs(); else { this.audio.bark(this.dog, true); navigator.vibrate?.(12); }
+  }
+
+  /** The player takes over the other dog. The first one runs along and helps, or stays on guard if he has been set down. */
   swapDogs() {
     [this.dog, this.mate] = [this.mate, this.dog];
     this.dog.pace = 1; this.mate.pace = 0.82;
-    for (const d of [this.dog, this.mate]) { d.halt(); d.release(); d.idle = 0; }
-    this.dog.guard = false; this.mate.guard = Boolean(this.world.level.guard);
-    this.parkT = 0;
+    for (const d of [this.dog, this.mate]) { d.halt(); d.release(); d.idle = d.guard ? d.idle : 0; }
     this.help = {};
     this.audio.call(this.dog);
     this.rig.fetch();
     navigator.vibrate?.(12);
-    this.once(this.mate.guard ? 'guard' : 'mate');
-    if (this.mate.guard && this.dog.who === 'pip') this.once('park');
+    this.once('mate');
   }
 
   lookAtStray() {
@@ -278,24 +297,54 @@ export class Game {
     p.needsUpdate = true;
   }
 
-  /** A faint line in the grass around the dog on guard: when he lies down there, and when sheep come up to it. */
-  #drawFence(dt) {
-    const r = this.fence, d = this.mate, R = GUARD - 1.3;
-    if (d?.guard) {
-      this.parkT = d.post > 0.5 ? (this.parkT || 0) + dt : 0;
-      const near = this.flock.sheep.some((s) => !s.home && Math.hypot(s.x - d.x, s.z - d.z) < GUARD + 1);
-      const on = this.state === 'play' && !this.finished && d.post > 0.5 && (this.parkT < 3.5 || near);
-      r.material.opacity = lerp(r.material.opacity, on ? (this.parkT < 3.5 ? 0.42 : 0.24) : 0, damp(2.2, dt));
-    } else r.material.opacity = 0;
-    r.visible = r.material.opacity > 0.01;
-    if (!r.visible || (this.fenceAt?.[0] === d.x && this.fenceAt[1] === d.z)) return;
-    this.fenceAt = [d.x, d.z];
+  /** A faint line in the grass around a dog on guard: when he lies down there, and when sheep come up to him. */
+  #drawFence(dt, r, d) {
+    const u = r.userData, R = GUARD - 1.3, m = r.material;
+    u.t = d?.guard && d.post > 0.5 ? (u.t || 0) + dt : 0;
+    const near = u.t && this.flock.sheep.some((s) => !s.home && Math.hypot(s.x - d.x, s.z - d.z) < GUARD + 1);
+    const on = u.t && this.state === 'play' && !this.finished && (u.t < 3.5 || near);
+    m.opacity = lerp(m.opacity, on ? (u.t < 3.5 ? 0.42 : 0.24) : 0, damp(d?.guard ? 2.2 : 6, dt));
+    r.visible = m.opacity > 0.01;
+    if (!r.visible || !d?.guard || (u.x === d.x && u.z === d.z)) return;
+    u.x = d.x; u.z = d.z;
     const p = r.geometry.attributes.position, n = p.count / 2;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       for (const [k, q] of [[0, R], [1, R + 0.16]]) { const x = d.x + c * q, z = d.z + s * q; p.setXYZ(i * 2 + k, x, Math.max(this.land.ground(x, z), this.land.water(x, z)) + 0.12, z); }
     }
     p.needsUpdate = true;
+  }
+
+  /** The dog not led: on guard until his work is done, or running along and fetching stragglers. */
+  #second(dt) {
+    const { mate, dog, flock, land } = this, away = Math.hypot(mate.x - dog.x, mate.z - dog.z);
+    if (this.lesson?.waits && !mate.guard) { mate.halt(); mate.release(); mate.gaze = dog; return; }
+    if (mate.guard) {
+      const near = flock.sheep.reduce((a, s) => { const d = s.home ? Infinity : Math.hypot(s.x - mate.x, s.z - mate.z); return d < a.d ? { d, x: s.x, z: s.z } : a; }, { d: Infinity });
+      mate.gaze = near.d < 30 ? near : dog;
+      if (near.d < 20) mate.served = true;
+      // they are all past him and gone: he comes along by himself, so that nobody is forgotten
+      this.doneT = mate.served && !this.lesson && near.d > 50 && away > 55 ? (this.doneT || 0) + dt : 0;
+      if (this.doneT > 10) mate.guard = false;
+      return;
+    }
+    helper(mate, flock, land, dog, this.help);
+    mate.gaze = flock.strays[0] || flock.main;
+    // held up far behind: turns up again a little outside the picture
+    this.behindT = away > 55 && !this.help.last ? (this.behindT || 0) + dt : 0;
+    if (this.behindT > 11) { this.behindT = 0; this.#unseen(mate, dog.x, dog.z); }
+  }
+  /** Puts a dog nobody can see to another place near x, z that nobody can see. */
+  #unseen(m, x, z) {
+    const o = {}, hidden = (px, pz) => { const q = this.rig.project(px, this.land.ground(px, pz) + 0.5, pz); return Math.abs(q.x) > 1.1 || Math.abs(q.y) > 1.1 || q.z > 1; };
+    if (!hidden(m.x, m.z)) return;
+    for (let i = 0; i < 48; i++) {
+      const a = i * 2.4, r = 20 + (i % 4) * 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (!hidden(px, pz) || Land.field(this.land.dogField, px, pz, o).d < 1 || this.land.water(px, pz) > this.land.ground(px, pz)) continue;
+      if (this.flock.sheep.some((s) => Math.hypot(s.x - px, s.z - pz) < 9)) continue;
+      m.x = px; m.z = pz; m.y = this.land.ground(px, pz);
+      return;
+    }
   }
 
   #steer() {
@@ -329,7 +378,7 @@ export class Game {
   #push() {
     const d = this.dog, i = this.input, s = i.stroke();
     if (!s) {
-      if (i.hand && !i.hand.on && performance.now() - i.down.t > 150) d.halt(); // a finger put down and kept still holds him
+      if (i.hand && !i.hand.on && performance.now() - i.down.t > 260) d.halt(); // a finger put down and kept still holds him, a tap does not
       return;
     }
     const [x, z] = this.rig.onGround(s.dx, s.dy, d), l = Math.hypot(x, z) || 1, u = s.u * (1 + 0.35 * Math.abs(s.dy)); // less room to swing up and down
@@ -394,10 +443,7 @@ export class Game {
     }
     const steps = dt > 0.034 ? 2 : 1;
     const mate = this.mate, dogs = mate ? [dog, mate] : dog;
-    if (mate && !this.finished) {
-      if (mate.guard) mate.gaze = flock.sheep.reduce((a, s) => { const d = s.home ? 99 : Math.hypot(s.x - mate.x, s.z - mate.z); return d < a.d ? { d, x: s.x, z: s.z } : a; }, { d: 30, x: dog.x, z: dog.z });
-      else { helper(mate, flock, land, dog, this.help); mate.gaze = flock.strays[0] || flock.main; }
-    }
+    if (mate && !this.finished) this.#second(dt);
     for (let i = 0; i < steps; i++) { dog.update(dt / steps, flock, this.finished); mate?.update(dt / steps, flock, this.finished); if (mate) dog.apart(mate); flock.update(dt / steps, dogs); }
     for (const q of [].concat(dogs)) for (const e of q.events.splice(0)) { if (q === dog && e === 'hop') this.once('hop'); setTimeout(() => this.audio.thud(q.x, q.z), 480); }
     if (dog.swim > 0.6 && !this.wasSwim) this.audio.splash(dog.x, dog.z);
@@ -411,6 +457,7 @@ export class Game {
     for (const e of flock.events.splice(0)) {
       if (!playing) continue;
       if (e.type === 'join') { if (this.time - (this.lastJoin || 0) > 1.2) { this.lastJoin = this.time; this.audio.chime(3); this.audio.baa(e.sheep, 0.9); } }
+      if (e.type === 'astray') this.astray ||= 13; // time to say what a guard is good for
       if (e.type === 'home') { if (this.time - (this.lastHome || 0) > 0.22) { this.lastHome = this.time; this.audio.chime(this.homeSteps++); if (Math.random() < 0.3) this.audio.baa(e.sheep, 0.8); } }
     }
 
@@ -436,7 +483,7 @@ export class Game {
     this.shades.update(rig.cam, dt, world.sky.now);
     this.life.update(dt, dog, flock, this.finished, rig.cam.position);
     this.#drawRing(dt);
-    this.#drawFence(dt);
+    this.fences.forEach((r, i) => this.#drawFence(dt, r, this.pack[i]));
 
     const w = G.uWindT.value, F = rig.focus;
     const gust = smooth(0.32, 0.78, noise2(F.x * 0.04 - w * 0.09, F.z * 0.04 - w * 0.06) * 0.7 + noise2(w * 0.3, 7) * 0.3);
@@ -465,8 +512,8 @@ export class Game {
     // when Pip has run off alone the flock itself belongs on the compass too
     if (m.n) { const d = Math.hypot(m.x - dog.x, m.z - dog.z); if (d > 24) { const v = this.rig.project(m.x, dog.y, m.z); list.push({ s: m, n: m.n, d, seen: Math.abs(v.x) < 1 && Math.abs(v.y) < 1, b: this.#bearing(m.x, m.z) }); } }
     const [gx, gz] = g.gateMid || [g.x, g.z];
-    const q = this.mate?.guard && !this.finished && this.rig.project(this.mate.x, this.mate.y + 0.5, this.mate.z), out = q && (Math.abs(q.x) > 0.97 || Math.abs(q.y) > 0.94 || q.z > 1 || Math.hypot(this.mate.x - dog.x, this.mate.z - dog.z) > 48); // or too small to tap
-    this.ui.mateAt(out ? this.#bearing(this.mate.x, this.mate.z) : null, this.mate?.who);
+    const m2 = this.mate;
+    if (m2) { const v = this.rig.project(m2.x, m2.y + 0.5, m2.z), seen = Math.abs(v.x) < 0.97 && Math.abs(v.y) < 0.94 && v.z < 1; this.ui.mate({ who: m2.who, guard: m2.guard, b: seen ? null : this.#bearing(m2.x, m2.z) }); }
     this.ui.frame(dt, { home: flock.home, total: flock.sheep.length, strays: list, goal: { b: this.#bearing(gx, gz), d: Math.hypot(gx - dog.x, gz - dog.z) } });
   }
 
@@ -477,7 +524,10 @@ export class Game {
     if (q) this.ui.teach(q); else this.#taught();
   }
   #taught() {
+    const duet = this.lesson instanceof Duet;
+    this.lesson?.end?.();
     this.lesson = null;
+    if (duet) { store.duet = store.hints.mate = store.hints.post = 1; save(); this.ui.teach(null); return; }
     store.lesson = 1;
     for (const k of ['nudge', 'hold', 'move', 'speed']) store.hints[k] = 1;
     save();
@@ -491,13 +541,12 @@ export class Game {
     let key = null;
     const near = Math.hypot(m.x - dog.x, m.z - dog.z) - m.r, t = this.played;
     // run off without them, and not yet used to the compass
-    const alone = dog.who === 'bailey' && this.mate.guard ? 0 : Math.min(...flock.groups.map((g) => Math.hypot(g.x - dog.x, g.z - dog.z) - g.r)); // Bailey may be led away from them to his post
+    const alone = Math.min(...flock.groups.map((g) => Math.min(...this.pack.map((d) => Math.hypot(g.x - d.x, g.z - d.z))) - g.r));
     if (alone < 14) this.met = true;
     this.awayT = this.met && alone > 32 && alone < Infinity && (h.lost || 0) < 3 && !this.finished ? (this.awayT || 0) + dt : 0;
     if (!this.finished && t > (push && !h.nudge ? 1 : 6)) {
-      if (this.mate?.guard && !h.park && dog.who === 'bailey') key = 'park';
-      else if (this.mate?.guard && !h.guard && (h.nudge || !push) && Math.hypot(this.mate.x - dog.x, this.mate.z - dog.z) < 52) { key = 'guard'; this.guardT = (this.guardT || 0) + dt; if (this.guardT > 12) this.once('guard'); }
-      else if (this.mate && !this.mate.guard && dog.who === 'pip' && !h.mate && (h.nudge || !push)) { key = 'mate'; if (t > 17) this.once('mate'); }
+      if (this.mate && !h.mate && (h.nudge || !push)) { key = 'mate'; if ((this.mateT = (this.mateT || 0) + dt) > 11) { this.once('mate'); this.hintT = 0; } }
+      else if (this.mate && !h.post && this.astray > 0) { key = 'post'; this.astray -= dt; if (this.astray <= 0) this.once('post'); }
       else if (push ? !h.nudge : !h.move || (t < 9 && !h.push)) key = MOVE[store.control];
       else if (push && !h.hold && this.hintT > 3) { key = 'hold'; if (this.hintT > 11) { this.once('hold'); this.hintT = 0; } }
       else if (!h.push) { key = 'push'; if (m.n && near < 6 && flock.sheep.filter((s) => s.stress > 0.2).length > 3) { this.pushT = (this.pushT || 0) + dt; if (this.pushT > 5) { this.once('push'); this.hintT = 0; } } }
@@ -598,7 +647,8 @@ export class Game {
     // Pip sits down by the gate, or in front of the flock where there is none
     const g = this.land.goal, [x, z] = g.type === 'pen' ? [0, 1].map((k) => g.gateMid[k] + g.out[k] * 3.2) : this.#before(5);
     this.dog.go(x, z, false);
-    if (this.mate?.guard) this.#comeAlong(g);
+    for (const d of this.pack) d.guard = false;
+    if (this.mate && Math.hypot(this.mate.x - x, this.mate.z - z) > 40) this.#unseen(this.mate, x, z);
     if (this.mate) this.mate.go(x + 2.2 * Math.cos(this.rig.yaw), z - 2.2 * Math.sin(this.rig.yaw), false);
     if (this.mate) this.mate.gaze = { ...this.dog, up: 0.3 };
     store.done[level.id] = (store.done[level.id] || 0) + 1;
@@ -612,20 +662,6 @@ export class Game {
       this.state = 'done';
       this.ui.finish(level, this.flock.sheep.length, next);
     }, 3200);
-  }
-
-  /** Left behind on guard far away, he turns up from outside the picture for the end. */
-  #comeAlong(g) {
-    const m = this.mate, [x, z] = g.gateMid, o = {};
-    m.guard = false;
-    if (Math.hypot(m.x - x, m.z - z) < 40) return;
-    for (const d of [34, 28, 40, 22]) {
-      const px = x + g.out[0] * d, pz = z + g.out[1] * d, q = this.rig.project(px, this.land.ground(px, pz) + 0.5, pz);
-      if (Math.abs(q.x) < 1.1 && Math.abs(q.y) < 1.1 && q.z < 1) continue;
-      if (Land.field(this.land.dogField, px, pz, o).d < 1 || this.land.water(px, pz) > this.land.ground(px, pz)) continue;
-      m.x = px; m.z = pz; m.y = this.land.ground(px, pz);
-      return;
-    }
   }
 
   #render() {

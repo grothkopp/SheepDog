@@ -6,17 +6,19 @@ import { TIMES } from '../levels/days.js';
 import { drawMap, INK } from './map.js';
 import { sunDrawing } from './sun.js';
 import { Ghost } from './ghost.js';
+import pip from './pip.jpg';
+import bailey from './bailey.jpg';
 import { clamp } from '../core.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const svg = (d, vb = '0 0 48 48') => `<svg viewBox="${vb}" aria-hidden="true">${d}</svg>`;
 const ICON = {
   sheep: svg('<path d="M12 27c-4-1-4-7 0-8 0-5 6-7 9-4 3-4 10-3 11 1 5-1 8 4 5 8 2 4-2 8-6 6-3 3-8 3-10 0-4 2-9 1-9-3z" fill="currentColor"/><path d="M17 31v7M22 32v6M29 32v6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M36 19c4-2 8 1 8 4s-3 4-6 3-5-5-2-7z" fill="currentColor" stroke="rgba(30,45,40,.55)" stroke-width="1.4"/>'),
-  dog: svg('<path d="M9 38c-1-10 1-18 7-22l-1-8 7 5c5 0 8 2 11 6l-1 1c3 0 6 1 8 3l-2 5-9 2c-3 0-5 3-5 8z" fill="currentColor"/><path d="M9 38c0-6 1-11 4-15 3 4 7 7 11 7-1 2-1 5-1 8z" fill="#f4efe2"/><circle cx="24.5" cy="19.5" r="1.7" fill="#17231f"/>'),
   paw: svg('<path d="M24 24c5 0 11 7 11 12 0 6-6 5-11 4-5 1-11 2-11-4 0-5 6-12 11-12zM17 9c4-1 6 11 2 12s-6-11-2-12zM31 9c-4-1-6 11-2 12s6-11 2-12zM7 19c4-2 9 6 6 9s-10-7-6-9zM41 19c-4-2-9 6-6 9s10-7 6-9z" fill="currentColor"/>'),
   pause: svg('<path d="M18 14v20M30 14v20" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>'),
 };
 
+const FACES = { pip, bailey };
 const count = (lv) => lv.sheep.reduce((a, g) => a + g.n, 0);
 
 export class UI {
@@ -36,7 +38,9 @@ export class UI {
     this.count = el('div', 'count', `${ICON.sheep}<span></span>`);
     this.pauseBtn = el('button', 'pausebtn', ICON.pause);
     this.pauseBtn.ariaLabel = L.pause;
-    this.mateBtn = el('button', 'matebtn', ICON.dog);
+    this.mateBtn = el('button', 'matebtn', `<img alt="" src="${FACES.bailey}"><i></i>`);
+    this.mateIs = 'bailey';
+    this.mateBtn.ariaLabel = 'Bailey';
     this.compass = el('button', 'compass', `${svg('<circle cx="50" cy="50" r="40" class="ring"/><g class="needle"></g><g class="wool"></g><path d="M50 43l3.4 11-3.4-2.6-3.4 2.6z" class="me"/>', '0 0 100 100')}`);
     this.compass.ariaLabel = L.compass;
     this.hintBox = el('div', 'hint');
@@ -133,14 +137,15 @@ export class UI {
     this.pin.classList.toggle('on', Boolean(p));
     if (p) this.pin.style.transform = `translate(${(p.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - p.y * 0.5) * innerHeight}px)`;
   }
-  /** The other dog lies outside the picture: his head at its edge, in his direction. b: bearing on the screen, 0 is up; null takes it away. */
-  mateAt(b, who) {
-    if (this.card.classList.contains('on')) b = null; // the name of the place comes first
-    this.mateBtn.classList.toggle('on', b != null);
-    if (b == null) return;
-    const em = parseFloat(getComputedStyle(this.root).fontSize), rx = innerWidth / 2 - 6.5 * em, ry = innerHeight / 2 - (Math.cos(b) < 0 ? 10.5 : 4.6) * em; // above the line with the hints
-    this.mateBtn.style.transform = `translate(${(innerWidth / 2 + Math.sin(b) * rx).toFixed(1)}px, ${(innerHeight / 2 - Math.cos(b) * ry).toFixed(1)}px)`;
-    if (this.mateIs !== who) { this.mateIs = who; this.mateBtn.classList.toggle('bailey', who === 'bailey'); this.mateBtn.ariaLabel = who === 'bailey' ? 'Bailey' : 'Pip'; }
+  /** The portrait of the other dog, always in the same corner: a tap takes him over. */
+  pair(on) { this.root.classList.toggle('is-pair', on); }
+  /** b: bearing on the screen when he is outside the picture, 0 is up. A dog on guard has a closed ring. */
+  mate({ who, guard, b }) {
+    const f = this.mateBtn;
+    if (this.mateIs !== who) { this.mateIs = who; f.firstChild.src = FACES[who]; f.ariaLabel = who === 'bailey' ? 'Bailey' : 'Pip'; }
+    f.classList.toggle('guard', Boolean(guard));
+    f.classList.toggle('off', b != null);
+    if (b != null) f.lastChild.style.transform = `rotate(${b.toFixed(2)}rad)`;
   }
   dismissCard() { this.card.classList.remove('on'); }
 
@@ -229,11 +234,12 @@ export class UI {
   /** What the first lesson has to say, with three paw prints for its three parts. Nothing ends it. */
   teach(q) {
     this.root.classList.toggle('is-lesson', Boolean(q));
-    if (!q) { this.ghost.off(); this.hintKey = undefined; this.hint(null); return; }
+    if (!q) { this.mateBtn.classList.remove('call'); this.ghost.off(); this.hintKey = undefined; this.hint(null); return; }
     const key = `lesson-${q.key}`;
     if (this.hintKey === key) return;
     this.hintKey = key;
-    this.root.classList.toggle('is-over', q.key === 'good');
+    this.root.classList.toggle('is-over', q.key === 'good' || Boolean(q.over));
+    this.mateBtn.classList.toggle('call', Boolean(q.face));
     const L = t();
     this.hintBox.innerHTML = `<span class="paws">${[0, 1, 2].map((i) => `<i class="${i < q.n ? 'was' : ''}">${ICON.paw}</i>`).join('')}</span>${L.lesson[q.key] || L.hint[q.key]}`;
     this.hintBox.classList.add('on');

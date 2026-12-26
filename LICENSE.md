@@ -4,7 +4,7 @@ In diesem Repository liegen Teile mit unterschiedlichen Rechten. **Es ist als Ga
 
 ## Tiermodelle und Animationen: gekauft, nicht Open Source
 
-Betrifft alle Dateien in [`public/animals/`](public/animals/) und deren Kopien auf der veröffentlichten Spielseite, also Modelle, Skelette, Animationen und Texturen von Hund und Schafen.
+Betrifft alle Dateien in [`public/animals/`](public/animals/) und deren Kopien auf der veröffentlichten Spielseite, also Modelle, Skelette, Animationen und Texturen von Hund und Schafen. Dasselbe gilt für die daraus gerenderten Porträts `src/ui/pip.jpg` und `src/ui/bailey.jpg`.
 
 - Die Vorlagen sind gekaufte Inhalte Dritter. Die Rechte daran liegen bei ihren Urhebern. Dieses Projekt nutzt sie mit einer eigenen, nicht übertragbaren Lizenz als festen Teil des Spiels.
 - Mit diesem Repository wird **kein** Recht an diesen Dateien weitergegeben. Sie dürfen nicht herausgelöst, umgewandelt, weitergegeben, verkauft oder in anderen Projekten verwendet werden.

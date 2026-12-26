@@ -22,11 +22,19 @@ svg { display: block; width: 100%; height: 100%; }
 .count.tick { animation: tick .9s ease-out; }
 @keyframes tick { 25% { transform: translateY(-.16em) scale(1.07); } }
 .pausebtn { right: calc(1em + var(--sr)); top: .6em; width: 4.4em; height: 4.4em; padding: .9em !important; filter: drop-shadow(0 1px 4px rgba(16, 36, 32, .5)); }
-.is-play .hud > .matebtn { left: -2.7em; top: -2.7em; width: 5.4em; height: 5.4em; border-radius: 50%; background: rgba(238, 240, 226, .78); box-shadow: 0 1px 6px rgba(12, 30, 28, .35); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .5s, visibility .5s; }
-.is-play .hud > .matebtn.on { opacity: .92; visibility: visible; pointer-events: auto; }
-#ui .matebtn { color: #26302d; padding: .85em; }
-#ui .matebtn.bailey { color: #8a4a28; }
-.is-idle.is-play .hud > .matebtn.on { opacity: .6; }
+.matebtn { right: calc(1.5em + var(--sr)); bottom: calc(1.3em + var(--sb)); width: 6.6em; height: 6.6em; visibility: hidden; }
+#ui .matebtn { border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(246, 245, 236, .75), 0 2px 10px rgba(12, 30, 28, .35); }
+#ui .matebtn.guard { box-shadow: 0 0 0 3.5px #ffe39a, 0 2px 10px rgba(12, 30, 28, .35); }
+.matebtn img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.matebtn i { position: absolute; inset: -1.1em; opacity: 0; transition: opacity .4s; }
+.matebtn i::before { content: ''; position: absolute; left: 50%; top: -.1em; margin-left: -.55em; border: .55em solid transparent; border-top: 0; border-bottom: .8em solid #f6f5ec; }
+.matebtn.off i { opacity: .95; }
+.matebtn:active img { transform: scale(.94); }
+.is-pair.is-play .hud > .matebtn { opacity: .95; visibility: visible; }
+.is-pair.is-idle.is-play .hud > .matebtn { opacity: .55; }
+#ui .matebtn.call { animation: call 1.3s ease-in-out infinite alternate; }
+@keyframes call { to { box-shadow: 0 0 0 .7em rgba(255, 227, 154, .55), 0 2px 10px rgba(12, 30, 28, .35); } }
+#ui.is-pair .skip { right: calc(10em + var(--sr)); }
 .compass { left: calc(1.4em + var(--sl)); bottom: calc(1.3em + var(--sb)); width: 6.8em; height: 6.8em; }
 .is-play .hud > .compass { opacity: .42; }
 .is-play .hud > .compass.needed { opacity: .92; }
@@ -53,7 +61,7 @@ svg { display: block; width: 100%; height: 100%; }
 .paws i:nth-child(odd) { transform: rotate(-14deg); }
 .paws i:nth-child(even) { transform: translateY(-.18em) rotate(12deg); }
 .is-lesson.is-play .hud > .hint { top: calc(1em + var(--st, 0px)); bottom: auto; max-width: 62vw; font-size: 1.55em; padding: .55em 1.3em .7em; border-radius: 1.3em; background: rgba(22, 44, 38, .52); }
-#ui.is-lesson.is-over .hud > .skip { opacity: 0; visibility: hidden; }
+#ui.is-lesson.is-over.is-play .hud > .skip { opacity: 0; visibility: hidden; }
 .paws i.was { opacity: 1; color: #ffd97a; }
 #ui .skip { visibility: hidden; right: calc(1.2em + var(--sr)); bottom: calc(1em + var(--sb)); }
 .is-play .hud > .skip, .is-lesson.is-play .hud > .count, .is-lesson.is-play .hud > .compass { opacity: 0; visibility: hidden; }

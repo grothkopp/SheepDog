@@ -10,13 +10,14 @@ Spielen: https://grothkopp.github.io/SheepDog/
 
 - **Schubs mit dem Finger, egal wo:** Pip läuft sofort in diese Richtung los und von selbst weiter. Je kräftiger der Schubs, desto schneller und weiter. Solange der Finger sich bewegt, lenkt er mit.
 - **Finger auflegen:** Pip hält an, legt sich hin, und die Schafe grasen wieder.
-- **Kurz antippen:** Pip bleibt stehen und bellt, das treibt eine trödelnde Herde an.
+- **Einmal antippen:** Pip bellt und läuft dabei weiter, das treibt eine trödelnde Herde an.
 - **Kompass:** unten links. Weiße Punkte sind Schafe, das Gatter ist das Ziel. Antippen schaut kurz zum nächsten verstreuten Schaf.
 - **Zwei Finger:** zoomen und drehen. Ein Tipp auf den liegenden Pip streichelt ihn.
-- **Bailey:** Ab der Landzunge ist ein zweiter Hund dabei und sammelt Verstreute ein. Antippen wechselt den Hund. Probeweise anders auf der Landzunge am Morgen: Dort hält der Hund, den du verlässt, Wache, und die Schafe machen einen Bogen um ihn. Ist er weit weg, wechselt ein Tipp auf seinen Kopf am Bildrand.
+- **Bailey:** Ab der Landzunge ist ein zweiter Hund dabei, läuft mit und sammelt Verstreute ein. Das Porträt unten rechts wechselt den Hund.
+- **Doppelt antippen:** setzt den Hund, den du führst, als Wache ab, und du führst den anderen weiter. Um eine Wache machen die Schafe einen Bogen, das hält sie an Lücken und Abzweigungen auf dem Weg. Wer wieder losgeschickt wird, läuft danach wieder mit. Jedes Level geht auch ohne Wache.
 - Am Rechner: Maus oder WASD, Leertaste bellt, Q/E dreht, Mausrad zoomt. Umschalt lässt Pip schleichen.
 
-Auf dem Wegweiser öffnet jede Landschaft eine kleine Karte mit ihren drei Wegen. Jedes Level zeigt zuerst das Ziel im Sonnenlicht und fliegt dann zu Pip. Beim ersten Start erklärt eine kurze Einführung das Wischen. Sie lässt sich überspringen und in den Einstellungen wieder zeigen. Eine Berührung kürzt den Flug ab.
+Auf dem Wegweiser öffnet jede Landschaft eine kleine Karte mit ihren drei Wegen. Jedes Level zeigt zuerst das Ziel im Sonnenlicht und fliegt dann zu Pip. Beim ersten Start erklärt eine kurze Einführung das Wischen, auf der Landzunge am Morgen eine zweite die beiden Hunde. Sie lässt sich überspringen und in den Einstellungen wieder zeigen. Eine Berührung kürzt den Flug ab.
 
 Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick umstellen. Dort gibt es auch Regler für Musik und Effekte, drei Grafikstufen und Englisch. Wird es auf einem Gerät langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück.
 
