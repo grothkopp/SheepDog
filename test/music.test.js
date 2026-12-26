@@ -53,6 +53,12 @@ test('volume zero and a hidden page stop the song, both undone let it go on in t
   gain.ramp = 0; m.set({ awake: true }); await pass(1);
   assert.equal(heard(m), SONGS[0].id); assert.ok(m.el.currentTime - at < 1.5); assert.ok(gain.ramp >= 5);
 });
+test('the flute at the end has the stage to itself', async () => {
+  const { m, pass, gain } = desk();
+  await pass(5); m.el.currentTime = 199; m.duck(8, 0); m.due = 0; await pass(2);
+  assert.equal(heard(m), null); m.due = 0; await pass(4); assert.equal(heard(m), null, 'no new song meanwhile');
+  await pass(3); assert.equal(heard(m), SONGS[1].id); assert.equal(gain.value, 1);
+});
 test('a memory of a song that no longer exists does no harm', async () => {
   const { m, pass } = desk({ tune: { id: 'gone', at: 90 } });
   await pass(3); assert.equal(heard(m), SONGS[0].id); assert.ok(m.el.currentTime < 3);

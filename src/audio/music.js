@@ -41,6 +41,7 @@ export class Music {
     this.at = Math.max(0, SONGS.findIndex((s) => s.id === memory.tune?.id)); // its number in the list
     this.due = ctx.currentTime + 1.2; // when the next song begins
     this.kept = 0;
+    this.quiet = 0;      // nothing swells up before that
   }
   get key() { return SONGS[this.at].key; }
 
@@ -74,7 +75,7 @@ export class Music {
   update() {
     const now = this.ctx.currentTime, el = this.el;
     if (!this.on || !this.awake) return;
-    if (!this.song && now >= this.due) {
+    if (!this.song && now >= Math.max(this.due, this.quiet)) {
       this.due = Infinity;
       this.song = SONGS[this.at];
       const m = this.memory.tune;
@@ -85,7 +86,7 @@ export class Music {
     if (!this.song) return;
     // a song that goes on somewhere in the middle comes in softly, but only once it is really there
     // (a server that cannot jump plays it from the top: then that has to do)
-    if (this.swell && !el.paused && el.currentTime > 0 && (!this.from || el.currentTime >= this.from - 0.5 || el.currentTime > 4)) {
+    if (this.swell && now >= this.quiet && !el.paused && el.currentTime > 0 && (!this.from || el.currentTime >= this.from - 0.5 || el.currentTime > 4)) {
       const g = this.gain.gain;
       this.swell = false; this.from = 0;
       g.cancelScheduledValues(now);
@@ -95,12 +96,13 @@ export class Music {
     if (now - this.kept > 5) this.mark();
   }
 
-  /** Step back for a moment, for the last notes of a level. */
-  duck(sec) {
+  /** Step back to `low` for a while, for the last notes of a level. No song begins or swells up meanwhile. */
+  duck(sec, low) {
     const g = this.gain.gain, t = this.ctx.currentTime;
+    this.quiet = t + sec;
     g.cancelScheduledValues(t);
-    g.setTargetAtTime(0.3, t, 0.4);
-    g.setTargetAtTime(1, t + sec, 1.6);
+    g.setTargetAtTime(low, t, 0.35);
+    g.setTargetAtTime(1, t + sec, 1.8);
   }
   /** A silent song need not run, and none plays while the page is hidden. Afterwards it goes on where it was. */
   set({ on = this.on, awake = this.awake }) {

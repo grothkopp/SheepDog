@@ -12,7 +12,7 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const svg = (d, vb = '0 0 48 48') => `<svg viewBox="${vb}" aria-hidden="true">${d}</svg>`;
 const ICON = {
   sheep: svg('<path d="M12 27c-4-1-4-7 0-8 0-5 6-7 9-4 3-4 10-3 11 1 5-1 8 4 5 8 2 4-2 8-6 6-3 3-8 3-10 0-4 2-9 1-9-3z" fill="currentColor"/><path d="M17 31v7M22 32v6M29 32v6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M36 19c4-2 8 1 8 4s-3 4-6 3-5-5-2-7z" fill="currentColor" stroke="rgba(30,45,40,.55)" stroke-width="1.4"/>'),
-  bark: svg('<g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 37c-1-9 1-17 7-21l-1-8 7 5c5 0 8 2 11 6l-1 4-8 2 5 5-6 2c-3 0-5 2-5 5"/><path d="M38 21l5-3M39 28h6M37 34l4 3"/></g><circle cx="22.5" cy="19" r="1.7" fill="currentColor"/>'),
+  dog: svg('<path d="M9 38c-1-10 1-18 7-22l-1-8 7 5c5 0 8 2 11 6l-1 1c3 0 6 1 8 3l-2 5-9 2c-3 0-5 3-5 8z" fill="currentColor"/><path d="M9 38c0-6 1-11 4-15 3 4 7 7 11 7-1 2-1 5-1 8z" fill="#f4efe2"/><circle cx="24.5" cy="19.5" r="1.7" fill="#17231f"/>'),
   paw: svg('<path d="M24 24c5 0 11 7 11 12 0 6-6 5-11 4-5 1-11 2-11-4 0-5 6-12 11-12zM17 9c4-1 6 11 2 12s-6-11-2-12zM31 9c-4-1-6 11-2 12s6-11 2-12zM7 19c4-2 9 6 6 9s-10-7-6-9zM41 19c-4-2-9 6-6 9s10-7 6-9z" fill="currentColor"/>'),
   pause: svg('<path d="M18 14v20M30 14v20" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>'),
 };
@@ -36,15 +36,14 @@ export class UI {
     this.count = el('div', 'count', `${ICON.sheep}<span></span>`);
     this.pauseBtn = el('button', 'pausebtn', ICON.pause);
     this.pauseBtn.ariaLabel = L.pause;
-    this.barkBtn = el('button', 'barkbtn', ICON.bark);
-    this.barkBtn.ariaLabel = L.bark;
+    this.mateBtn = el('button', 'matebtn', ICON.dog);
     this.compass = el('button', 'compass', `${svg('<circle cx="50" cy="50" r="40" class="ring"/><g class="needle"></g><g class="wool"></g><path d="M50 43l3.4 11-3.4-2.6-3.4 2.6z" class="me"/>', '0 0 100 100')}`);
     this.compass.ariaLabel = L.compass;
     this.hintBox = el('div', 'hint');
     this.stick = el('div', 'stick', '<i></i>');
     this.ghost = new Ghost();
     this.skip = el('button', 'plain skip', L.lesson.skip);
-    hud.append(this.count, this.pauseBtn, this.barkBtn, this.compass, this.hintBox, this.stick, this.skip, this.ghost.el);
+    hud.append(this.count, this.pauseBtn, this.mateBtn, this.compass, this.hintBox, this.stick, this.skip, this.ghost.el);
     this.toast = el('button', 'toast');
     this.card = el('div', 'arrive');
     this.pin = el('div', 'pin', svg('<path d="M15 15v20M33 15v20M15 20h18M15 28h18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>'));
@@ -61,8 +60,7 @@ export class UI {
     tap(this.pauseBtn, () => this.on.pause());
     tap(this.skip, () => this.on.skip());
     tap(this.compass, () => this.on.lookAtStray());
-    this.barkBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.on.bark(); });
-    this.barkBtn.addEventListener('click', (e) => { if (e.detail === 0) this.on.bark(); });
+    tap(this.mateBtn, () => this.on.swap());
     tap(this.toast, () => this.showAlbum());
     this.#title();
   }
@@ -134,6 +132,15 @@ export class UI {
   pinAt(p) {
     this.pin.classList.toggle('on', Boolean(p));
     if (p) this.pin.style.transform = `translate(${(p.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - p.y * 0.5) * innerHeight}px)`;
+  }
+  /** The other dog lies outside the picture: his head at its edge, in his direction. b: bearing on the screen, 0 is up; null takes it away. */
+  mateAt(b, who) {
+    if (this.card.classList.contains('on')) b = null; // the name of the place comes first
+    this.mateBtn.classList.toggle('on', b != null);
+    if (b == null) return;
+    const em = parseFloat(getComputedStyle(this.root).fontSize), rx = innerWidth / 2 - 6.5 * em, ry = innerHeight / 2 - (Math.cos(b) < 0 ? 10.5 : 4.6) * em; // above the line with the hints
+    this.mateBtn.style.transform = `translate(${(innerWidth / 2 + Math.sin(b) * rx).toFixed(1)}px, ${(innerHeight / 2 - Math.cos(b) * ry).toFixed(1)}px)`;
+    if (this.mateIs !== who) { this.mateIs = who; this.mateBtn.classList.toggle('bailey', who === 'bailey'); this.mateBtn.ariaLabel = who === 'bailey' ? 'Bailey' : 'Pip'; }
   }
   dismissCard() { this.card.classList.remove('on'); }
 

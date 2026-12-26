@@ -2,6 +2,7 @@
 // raises it, quiet lowers it. Driven sheep pull together and move as one body.
 import { clamp, lerp, smooth, damp, angleDelta, makeRng, TAU } from '../core.js';
 import { Land } from '../world/land.js';
+import { GUARD } from './dog.js';
 
 export const TUNE = {
   walk: 1.7, trot: 3.6, run: 6.2,
@@ -47,6 +48,8 @@ export class Flock {
       l.mother = best;
       l.size = 0.58;
     }
+    const l = land.level.lure; // who starts in there has had enough of it
+    if (l) for (const s of this.sheep) s.fed = Math.hypot(s.x - l.to[0], s.z - l.to[1]) < l.field;
     this.#cluster();
   }
 
@@ -211,6 +214,7 @@ export class Flock {
           const g = smooth(-0.35, 0.7, dot) * (0.34 + 0.75 * close) + close * 0.25 * clamp(s.stress * 2);
           tx += dir.x * g; tz += dir.z * g;
         }
+        if (land.level.lure && this.#tempted(s, dt, dogs, dir)) { tx = tx * 0.35 + dir.x * 1.3; tz = tz * 0.35 + dir.z * 1.3; }
         // cornered against a bank or a wall: after a moment it breaks out past the dog
         if (dd > 13 || !s.at || Math.hypot(s.x - s.at.x, s.z - s.at.z) > 0.9) { s.at = { x: s.x, z: s.z }; s.stuck = 0; } else s.stuck += dt;
         if (s.stuck > 2.2 && !(s.bolt > 0)) { s.bolts = (s.bolts || 0) + 1; s.bolt = s.bolts % 2 ? 1.6 : 2.6; s.stuck = 0; }
@@ -279,6 +283,19 @@ export class Flock {
         tx += gx * k * 0.28; tz += gz * k * 0.28;
       }
 
+      // a dog on guard: they go round him, whether driven or grazing, without being afraid
+      let gd = null, gn = 0, gm = 0;
+      if (!s.home) for (const q of dogs) {
+        if (q.post < 0.05) continue;
+        const ex = s.x - q.x, ez = s.z - q.z, d = Math.hypot(ex, ez) || 0.01;
+        if (d > GUARD) continue;
+        const nx = ex / d, nz = ez / d, k = q.post * smooth(GUARD, GUARD - 2.5, d), into = tx * nx + tz * nz, out = q.post * smooth(GUARD - 0.5, GUARD * 0.5, d);
+        if (into < 0) { tx -= nx * into * k * 1.05; tz -= nz * into * k * 1.05; }
+        tx += nx * out * 0.6; tz += nz * out * 0.6;
+        speed = Math.max(speed, out * 1.5);
+        if (k > 0.5) { gd = q; gn = nx; gm = nz; }
+      }
+
       const tl = Math.hypot(tx, tz);
       let vx = 0, vz = 0;
       if (tl > 0.02 && speed > 0) {
@@ -289,6 +306,7 @@ export class Flock {
       const acc = damp(s.stress > 0.07 ? 3.4 : 1.8, dt);
       s.vx += (vx - s.vx) * acc;
       s.vz += (vz - s.vz) * acc;
+      if (gd) { const into = s.vx * gn + s.vz * gm; if (into < 0) { s.vx -= gn * into * 0.8; s.vz -= gm * into * 0.8; } }
       s.x += s.vx * dt;
       s.z += s.vz * dt;
       s.speed = Math.hypot(s.vx, s.vz);
@@ -318,6 +336,20 @@ export class Flock {
       px[i] = s.x; pz[i] = s.z; inside[i] = s.home ? 1 : 0;
     }
     this.home = homeCount;
+  }
+
+  /** Something good to eat behind an open gap: one in three slips in there, once, unless a dog lies on guard. */
+  #tempted(s, dt, dogs, out) {
+    const l = this.land.level.lure;
+    if (s.home || s.fed || s.tone > 0.34) return false;
+    const [x, z] = l.gap, d = Math.hypot(x - s.x, z - s.z), dt2 = Math.hypot(l.to[0] - s.x, l.to[1] - s.z);
+    if (dt2 < l.field * 0.55 || s.lured > 16) { s.fed = true; s.stress *= 0.4; return false; }
+    if (d > l.r && !(s.lured > 0 && d < l.r * 2) || dogs.some((q) => q.post > 0.4 && Math.hypot(q.x - x, q.z - z) < GUARD - 1)) return false;
+    s.lured = (s.lured || 0) + dt;
+    const past = d < 3 || (s.x - x) * (l.to[0] - x) + (s.z - z) * (l.to[1] - z) > 0; // through the gap already
+    const [ax, az] = past ? l.to : l.gap, e = Math.hypot(ax - s.x, az - s.z) || 1;
+    out.x = (ax - s.x) / e; out.z = (az - s.z) / e;
+    return true;
   }
 
   #walled(ax, az, bx, bz) {

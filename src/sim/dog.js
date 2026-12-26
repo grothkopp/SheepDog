@@ -4,6 +4,8 @@ import { clamp, lerp, smooth, damp, angleDelta } from '../core.js';
 import { Land } from '../world/land.js';
 
 export const DOG = { creep: 1.7, trot: 5.2, run: 10.2 };
+/** Sheep keep this far from a dog that is lying on guard, in metres. */
+export const GUARD = 8.5;
 
 export class Dog {
   constructor(land, x, z, pace = 1) {
@@ -21,6 +23,8 @@ export class Dog {
     this.high = 1.5;         // how high the leap goes
     this.swim = 0;
     this.barkT = 9;
+    this.guard = false;      // told to stay where he is and keep the sheep off
+    this.post = 0;           // 0..1: how much he is doing that
     this.wag = 0;
     this.gaze = null;        // point of interest for the head
     this.events = [];
@@ -165,6 +169,7 @@ export class Dog {
     this.pose = finished ? (this.idle > 0.4 ? 'sit' : 'stand') : this.idle > 0.9 ? 'lie' : 'stand';
     const base = this.pose === 'lie' ? 0.10 : this.pose === 'sit' ? 0.05 : lerp(0.55, 1, smooth(1.5, 8.5, this.speed));
     this.pressure = lerp(this.pressure, base, damp(this.pose === 'lie' ? 1.1 : 4, dt));
+    this.post = lerp(this.post, this.guard && this.speed < 0.3 && !finished ? 1 : 0, damp(2.5, dt));
     this.wag = lerp(this.wag, finished ? 1 : 0, damp(1.5, dt));
   }
 

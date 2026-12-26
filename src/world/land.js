@@ -124,7 +124,7 @@ export class Land {
     for (const r of this.rivers) {
       if (x < r.box[0] || x > r.box[1] || z < r.box[2] || z > r.box[3]) continue;
       polyDist(r.pts, x, z, o);
-      const hw = (r.width / 2) * (0.85 + 0.45 * noise2(x * 0.09 + 3, z * 0.09)) + wide;
+      const hw = this.#halfWidth(r, x, z) + wide;
       if (o.d > hw + r.bank) continue;
       const wy = lerp(r.y[o.i], r.y[Math.min(o.i + 1, r.y.length - 1)], o.t);
       const target = o.d < hw ? wy - (r.bed ?? 0.85) * (1 - (o.d / hw) ** 2) : lerp(wy + 0.05, wy + 0.5, smooth(hw, hw + (r.ford ? 1 : 2), o.d));
@@ -138,6 +138,8 @@ export class Land {
     }
     return h;
   }
+
+  #halfWidth(r, x, z) { return (r.width / 2) * (0.85 + 0.45 * noise2(x * 0.09 + 3, z * 0.09)); }
 
   /** How far out in a pond: 0 in the middle, 1 at the water's edge, which is a little uneven. */
   #rim(l, x, z) { return Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) * (1.16 - 0.34 * noise2(x * 0.16 + 5, z * 0.16)); }
@@ -231,7 +233,11 @@ export class Land {
         this.#cells(X(e + run / 2), Z(e + run / 2), run, (k, x, z) => {
           const u = ((x - b.x) * b.c + (z - b.z) * b.s) * q - e, v = Math.abs(-(x - b.x) * b.s + (z - b.z) * b.c);
           if (u < -1.5 || u > run) return;
-          const f = smooth(b.width / 2 + 11 + 5 * noise2(x * 0.15, z * 0.15), b.width / 2 + 0.6, v) * smooth(run, run - 4, u);
+          let f = smooth(b.width / 2 + 11 + 5 * noise2(x * 0.15, z * 0.15), b.width / 2 + 0.6, v) * smooth(run, run - 4, u);
+          for (const r of this.rivers) { // never into the water: a stream that meets the bridge at a slant would be dammed up
+            const { d } = polyDist(r.pts, x, z), hw = this.#halfWidth(r, x, z);
+            f *= smooth(hw + 0.2, hw + 2.4, d);
+          }
           this.H[k] = lerp(this.H[k], lerp(y, far, smooth(0, run, u)) - 0.05, f);
         });
         return y;

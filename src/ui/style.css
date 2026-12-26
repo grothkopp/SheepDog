@@ -22,8 +22,11 @@ svg { display: block; width: 100%; height: 100%; }
 .count.tick { animation: tick .9s ease-out; }
 @keyframes tick { 25% { transform: translateY(-.16em) scale(1.07); } }
 .pausebtn { right: calc(1em + var(--sr)); top: .6em; width: 4.4em; height: 4.4em; padding: .9em !important; filter: drop-shadow(0 1px 4px rgba(16, 36, 32, .5)); }
-.barkbtn { right: calc(1.7em + var(--sr)); bottom: calc(1.5em + var(--sb)); width: 6.6em; height: 6.6em; padding: 1.35em !important; border-radius: 50% !important; background: rgba(28, 48, 42, .26) !important; box-shadow: inset 0 0 0 1.5px rgba(246, 245, 236, .5); transition: opacity .8s, transform .12s, background .2s !important; }
-.barkbtn:active { transform: scale(.92); background: rgba(28, 48, 42, .45) !important; }
+.is-play .hud > .matebtn { left: -2.7em; top: -2.7em; width: 5.4em; height: 5.4em; border-radius: 50%; background: rgba(238, 240, 226, .78); box-shadow: 0 1px 6px rgba(12, 30, 28, .35); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .5s, visibility .5s; }
+.is-play .hud > .matebtn.on { opacity: .92; visibility: visible; pointer-events: auto; }
+#ui .matebtn { color: #26302d; padding: .85em; }
+#ui .matebtn.bailey { color: #8a4a28; }
+.is-idle.is-play .hud > .matebtn.on { opacity: .6; }
 .compass { left: calc(1.4em + var(--sl)); bottom: calc(1.3em + var(--sb)); width: 6.8em; height: 6.8em; }
 .is-play .hud > .compass { opacity: .42; }
 .is-play .hud > .compass.needed { opacity: .92; }
@@ -53,7 +56,7 @@ svg { display: block; width: 100%; height: 100%; }
 #ui.is-lesson.is-over .hud > .skip { opacity: 0; visibility: hidden; }
 .paws i.was { opacity: 1; color: #ffd97a; }
 #ui .skip { visibility: hidden; right: calc(1.2em + var(--sr)); bottom: calc(1em + var(--sb)); }
-.is-play .hud > .skip, .is-lesson.is-play .hud > .count, .is-lesson.is-play .hud > .compass, .is-lesson.is-play .hud > .barkbtn { opacity: 0; visibility: hidden; }
+.is-play .hud > .skip, .is-lesson.is-play .hud > .count, .is-lesson.is-play .hud > .compass { opacity: 0; visibility: hidden; }
 #ui.is-lesson.is-play .hud > .skip { opacity: .85; visibility: visible; pointer-events: auto; }
 .hud { transition: opacity .9s; }
 .is-tour .hud { opacity: 0; }

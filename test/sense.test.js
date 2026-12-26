@@ -19,6 +19,16 @@ for (const level of LEVELS.filter((l) => l.time === 'noon')) test(`${level.place
       if (!far && !spring && !mouth && !joins) problems.push(`river ${i} just stops at ${x.toFixed(0)},${z.toFixed(0)}`);
     }
   });
+  // no stream is pinched or dammed up, not even under a bridge, and none flows uphill
+  land.rivers.forEach((r, i) => {
+    for (let k = 1; k < r.pts.length - 1; k++) {
+      const [x, z] = r.pts[k], [ax, az] = r.pts[k - 1], [bx, bz] = r.pts[k + 1], l = Math.hypot(bx - ax, bz - az), reach = r.width * (r.ford ? 1 : 0.75);
+      if (Math.max(Math.abs(x), Math.abs(z)) > 180) continue;
+      const side = (q) => { let s = 0; while (s < reach && land.height(x - (q * (bz - az) * s) / l, z + (q * (bx - ax) * s) / l) < r.y[k]) s += 0.2; return s; };
+      if (side(1) + side(-1) < r.width * 0.75) problems.push(`river ${i} is pinched at ${x.toFixed(0)},${z.toFixed(0)}`);
+      if (r.y[k + 1] > r.y[k] + 0.01) problems.push(`river ${i} flows uphill at ${x.toFixed(0)},${z.toFixed(0)}`);
+    }
+  });
   for (const h of land.houses) {
     const c = Math.cos(h.yaw || 0), s = Math.sin(h.yaw || 0), u = h.w / 2 + 1.5;
     const open = [1, -1].some((k) => { const x = h.x + k * u * c, z = h.z - k * u * s; return Number.isFinite(land.goalDist(x, z)) || round(x, z, 1.5, (a, b) => Number.isFinite(land.goalDist(a, b)) && Land.field(land.sheepField, a, b, o).d > 0.3); });

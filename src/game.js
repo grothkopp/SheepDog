@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { G } from './gfx/globals.js';
 import { World } from './world/world.js';
+import { Land } from './world/land.js';
 import { Flock } from './sim/flock.js';
-import { Dog } from './sim/dog.js';
+import { Dog, GUARD } from './sim/dog.js';
 import { autopilot, helper } from './sim/autopilot.js';
 import { Pip } from './creatures/pip.js';
 import { Collie } from './creatures/collie.js';
@@ -54,7 +55,7 @@ export class Game {
     this.pickAt = { x: 0, z: 0 };
     this.ui = new UI({
       play: (id) => this.play(id), pause: () => this.pause(), resume: () => this.resume(), restart: () => this.play(this.world.level.id, false), map: () => this.toTitle(),
-      stay: () => { this.ui.show('play'); this.state = 'play'; this.staying = true; }, bark: () => this.bark(), settings: () => this.settings(), quality: () => this.quality, picture: () => ({ ...this.screen.size, fps: Math.round(1 / this.ease.dt) }),
+      stay: () => { this.ui.show('play'); this.state = 'play'; this.staying = true; }, swap: () => { if (this.#free() && this.mate) this.swapDogs(); }, settings: () => this.settings(), quality: () => this.quality, picture: () => ({ ...this.screen.size, fps: Math.round(1 / this.ease.dt) }),
       halt: (v) => { this.halted = v; }, listen: () => this.flock && this.audio.baa({ ...this.flock.sheep[0], x: this.audio.near.x + 4, z: this.audio.near.z - 4 }, 0.9), lookAtStray: () => this.lookAtStray(),
       skip: () => this.#taught(), lesson: () => { store.lesson = 0; save(); this.play(LEVELS.find((l) => l.tutorial).id, false); },
     });
@@ -68,6 +69,7 @@ export class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(); if (this.state === 'play' && !this.debug) this.pause(); } else this.audio.resume(); });
     for (const e of ['pointerdown', 'pointerup']) addEventListener(e, () => this.unlock(), { capture: true }); // a finger counts as a tap only when it is lifted
     this.ring = this.#ring();
+    this.fence = this.#ring(96); // how far a dog on guard keeps the sheep away
     this.beam = new Beam();
     this.settings();
     this.resize();
@@ -109,12 +111,14 @@ export class Game {
     w.scene.add(this.pip.group);
     // on the big headland a second dog comes along
     this.mate = level.mate ? new Dog(this.land, ...level.mate, 0.82) : null;
+    this.dog.who = 'pip';
+    if (this.mate) { this.mate.who = 'bailey'; this.mate.guard = Boolean(level.guard); }
     this.bailey = this.mate && collie(this.mate, true);
     if (this.bailey) w.scene.add(this.bailey.group);
     this.help = {};
     this.herd = packs ? new Fold(this.flock.sheep, packs.sheep, this.quality) : new Woolly(this.flock.sheep, this.quality);
     for (const v of [this.pip, this.bailey, this.herd]) v?.group.traverse((o) => { o.castShadow = false; }); // they have soft shadows of their own
-    w.scene.add(this.herd.group, this.ring, this.beam.mesh);
+    w.scene.add(this.herd.group, this.ring, this.fence, this.beam.mesh);
     this.beam.off();
     w.ground.setDensity(this.ease.now[1]);
     this.life = new Life(w);
@@ -180,7 +184,7 @@ export class Game {
       const g = this.land.goal;
       this.rig.show({ x: g.x, z: g.z, size: g.type === 'pen' ? Math.max(g.w, g.d) * 1.8 : g.r * 2.35 }, Math.hypot(g.x - this.dog.x, g.z - this.dog.z));
       this.#touring();
-    } else setTimeout(() => this.audio.shepherd('go'), 900);
+    } else setTimeout(() => this.audio.shepherd(), 900);
   }
 
   #fullscreen() {
@@ -203,9 +207,10 @@ export class Game {
     if (!this.dog.bark()) return;
     this.flock.bark(this.dog);
     this.audio.bark(this.dog);
-    this.once('bark');
+    this.once('tap');
   }
 
+  /** A short tap: on the other dog to take him over, on the resting one to pat him, anywhere else a bark. */
   tap(nx, ny) {
     if (!this.#free()) return;
     if (store.control === 'direct') this.dog.halt();
@@ -221,18 +226,22 @@ export class Game {
       this.audio.bark(d, true);
       navigator.vibrate?.(12);
       if (!store.photos.pip) this.#photo('pip', { x: d.x, y: d.y, z: d.z });
-    }
+    } else this.bark();
   }
 
-  /** The player takes over the other dog, the first one helps out from here on. */
+  /** The player takes over the other dog. The first one helps out from here on, or keeps guard where he is. */
   swapDogs() {
     [this.dog, this.mate] = [this.mate, this.dog];
     this.dog.pace = 1; this.mate.pace = 0.82;
     for (const d of [this.dog, this.mate]) { d.halt(); d.release(); d.idle = 0; }
+    this.dog.guard = false; this.mate.guard = Boolean(this.world.level.guard);
+    this.parkT = 0;
     this.help = {};
-    this.audio.bark(this.dog, true);
+    this.audio.call(this.dog);
+    this.rig.fetch();
     navigator.vibrate?.(12);
-    this.once('mate');
+    this.once(this.mate.guard ? 'guard' : 'mate');
+    if (this.mate.guard && this.dog.who === 'pip') this.once('park');
   }
 
   lookAtStray() {
@@ -244,8 +253,8 @@ export class Game {
 
   once(key) { if (!store.hints[key]) { store.hints[key] = 1; save(); } }
 
-  #ring() {
-    const n = 40, g = new THREE.BufferGeometry(), idx = [];
+  #ring(n = 40) {
+    const g = new THREE.BufferGeometry(), idx = [];
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 2 * 3), 3));
     for (let i = 0; i < n; i++) { const a = i * 2, b = ((i + 1) % n) * 2; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     g.setIndex(idx);
@@ -265,6 +274,26 @@ export class Game {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       for (const [k, q] of [[0, R], [1, R + 0.09]]) { const x = t.x + c * q, z = t.z + s * q; p.setXYZ(i * 2 + k, x, Math.max(this.land.ground(x, z), this.land.water(x, z)) + 0.09, z); }
+    }
+    p.needsUpdate = true;
+  }
+
+  /** A faint line in the grass around the dog on guard: when he lies down there, and when sheep come up to it. */
+  #drawFence(dt) {
+    const r = this.fence, d = this.mate, R = GUARD - 1.3;
+    if (d?.guard) {
+      this.parkT = d.post > 0.5 ? (this.parkT || 0) + dt : 0;
+      const near = this.flock.sheep.some((s) => !s.home && Math.hypot(s.x - d.x, s.z - d.z) < GUARD + 1);
+      const on = this.state === 'play' && !this.finished && d.post > 0.5 && (this.parkT < 3.5 || near);
+      r.material.opacity = lerp(r.material.opacity, on ? (this.parkT < 3.5 ? 0.42 : 0.24) : 0, damp(2.2, dt));
+    } else r.material.opacity = 0;
+    r.visible = r.material.opacity > 0.01;
+    if (!r.visible || (this.fenceAt?.[0] === d.x && this.fenceAt[1] === d.z)) return;
+    this.fenceAt = [d.x, d.z];
+    const p = r.geometry.attributes.position, n = p.count / 2;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      for (const [k, q] of [[0, R], [1, R + 0.16]]) { const x = d.x + c * q, z = d.z + s * q; p.setXYZ(i * 2 + k, x, Math.max(this.land.ground(x, z), this.land.water(x, z)) + 0.12, z); }
     }
     p.needsUpdate = true;
   }
@@ -317,7 +346,7 @@ export class Game {
   #touring() {
     this.touring = Boolean(this.rig.tour);
     this.ui.root.classList.toggle('is-tour', this.touring);
-    if (!this.touring) { this.ui.dismissCard(); this.audio.shepherd('go'); }
+    if (!this.touring) { this.ui.dismissCard(); this.audio.shepherd(); }
   }
 
   /** Sunshine on the goal until the camera sets off, then for a moment on Pip where it arrives. */
@@ -365,7 +394,10 @@ export class Game {
     }
     const steps = dt > 0.034 ? 2 : 1;
     const mate = this.mate, dogs = mate ? [dog, mate] : dog;
-    if (mate && !this.finished) { helper(mate, flock, land, dog, this.help); mate.gaze = flock.strays[0] || flock.main; }
+    if (mate && !this.finished) {
+      if (mate.guard) mate.gaze = flock.sheep.reduce((a, s) => { const d = s.home ? 99 : Math.hypot(s.x - mate.x, s.z - mate.z); return d < a.d ? { d, x: s.x, z: s.z } : a; }, { d: 30, x: dog.x, z: dog.z });
+      else { helper(mate, flock, land, dog, this.help); mate.gaze = flock.strays[0] || flock.main; }
+    }
     for (let i = 0; i < steps; i++) { dog.update(dt / steps, flock, this.finished); mate?.update(dt / steps, flock, this.finished); if (mate) dog.apart(mate); flock.update(dt / steps, dogs); }
     for (const q of [].concat(dogs)) for (const e of q.events.splice(0)) { if (q === dog && e === 'hop') this.once('hop'); setTimeout(() => this.audio.thud(q.x, q.z), 480); }
     if (dog.swim > 0.6 && !this.wasSwim) this.audio.splash(dog.x, dog.z);
@@ -404,6 +436,7 @@ export class Game {
     this.shades.update(rig.cam, dt, world.sky.now);
     this.life.update(dt, dog, flock, this.finished, rig.cam.position);
     this.#drawRing(dt);
+    this.#drawFence(dt);
 
     const w = G.uWindT.value, F = rig.focus;
     const gust = smooth(0.32, 0.78, noise2(F.x * 0.04 - w * 0.09, F.z * 0.04 - w * 0.06) * 0.7 + noise2(w * 0.3, 7) * 0.3);
@@ -432,6 +465,8 @@ export class Game {
     // when Pip has run off alone the flock itself belongs on the compass too
     if (m.n) { const d = Math.hypot(m.x - dog.x, m.z - dog.z); if (d > 24) { const v = this.rig.project(m.x, dog.y, m.z); list.push({ s: m, n: m.n, d, seen: Math.abs(v.x) < 1 && Math.abs(v.y) < 1, b: this.#bearing(m.x, m.z) }); } }
     const [gx, gz] = g.gateMid || [g.x, g.z];
+    const q = this.mate?.guard && !this.finished && this.rig.project(this.mate.x, this.mate.y + 0.5, this.mate.z), out = q && (Math.abs(q.x) > 0.97 || Math.abs(q.y) > 0.94 || q.z > 1 || Math.hypot(this.mate.x - dog.x, this.mate.z - dog.z) > 48); // or too small to tap
+    this.ui.mateAt(out ? this.#bearing(this.mate.x, this.mate.z) : null, this.mate?.who);
     this.ui.frame(dt, { home: flock.home, total: flock.sheep.length, strays: list, goal: { b: this.#bearing(gx, gz), d: Math.hypot(gx - dog.x, gz - dog.z) } });
   }
 
@@ -456,11 +491,13 @@ export class Game {
     let key = null;
     const near = Math.hypot(m.x - dog.x, m.z - dog.z) - m.r, t = this.played;
     // run off without them, and not yet used to the compass
-    const alone = Math.min(...flock.groups.map((g) => Math.hypot(g.x - dog.x, g.z - dog.z) - g.r));
+    const alone = dog.who === 'bailey' && this.mate.guard ? 0 : Math.min(...flock.groups.map((g) => Math.hypot(g.x - dog.x, g.z - dog.z) - g.r)); // Bailey may be led away from them to his post
     if (alone < 14) this.met = true;
     this.awayT = this.met && alone > 32 && alone < Infinity && (h.lost || 0) < 3 && !this.finished ? (this.awayT || 0) + dt : 0;
     if (!this.finished && t > (push && !h.nudge ? 1 : 6)) {
-      if (this.mate && !h.mate && (h.nudge || !push)) { key = 'mate'; if (t > 17) this.once('mate'); }
+      if (this.mate?.guard && !h.park && dog.who === 'bailey') key = 'park';
+      else if (this.mate?.guard && !h.guard && (h.nudge || !push) && Math.hypot(this.mate.x - dog.x, this.mate.z - dog.z) < 52) { key = 'guard'; this.guardT = (this.guardT || 0) + dt; if (this.guardT > 12) this.once('guard'); }
+      else if (this.mate && !this.mate.guard && dog.who === 'pip' && !h.mate && (h.nudge || !push)) { key = 'mate'; if (t > 17) this.once('mate'); }
       else if (push ? !h.nudge : !h.move || (t < 9 && !h.push)) key = MOVE[store.control];
       else if (push && !h.hold && this.hintT > 3) { key = 'hold'; if (this.hintT > 11) { this.once('hold'); this.hintT = 0; } }
       else if (!h.push) { key = 'push'; if (m.n && near < 6 && flock.sheep.filter((s) => s.stress > 0.2).length > 3) { this.pushT = (this.pushT || 0) + dt; if (this.pushT > 5) { this.once('push'); this.hintT = 0; } } }
@@ -468,7 +505,7 @@ export class Game {
       else if (!h.rest) { key = this.hintT > 9 ? 'rest' : null; if (this.hintT > 18 || (key && dog.pose === 'lie')) { this.once('rest'); this.hintT = 0; } }
       else if (!h.pen && m.n > 3 && land.goalDist(m.x, m.z) < 34) { key = 'pen'; this.penT = (this.penT || 0) + dt; if (this.penT > 7) this.once('pen'); }
       else if (!h.stray && flock.home > 0 && flock.strays.some((s) => Math.hypot(s.x - dog.x, s.z - dog.z) > 26) && m.n < 5) { key = 'stray'; this.strayT = (this.strayT || 0) + dt; if (this.strayT > 9) this.once('stray'); }
-      else if (!h.bark && t > 80 && this.hintT > 20) { key = 'bark'; if (this.hintT > 28) { this.once('bark'); this.hintT = 0; } }
+      else if (!h.tap && t > 80 && this.hintT > 20) { key = 'bark'; if (this.hintT > 28) { this.once('tap'); this.hintT = 0; } }
       else if (!h.zoom && t > 120 && this.hintT > 25 && matchMedia('(pointer: coarse)').matches) { key = 'zoom'; if (this.hintT > 33) this.once('zoom'); }
     }
     if (this.awayT > 2.5) { key = 'lost'; this.wasLost = true; } else if (this.wasLost) { this.wasLost = false; store.hints.lost = (h.lost || 0) + 1; save(); }
@@ -561,6 +598,7 @@ export class Game {
     // Pip sits down by the gate, or in front of the flock where there is none
     const g = this.land.goal, [x, z] = g.type === 'pen' ? [0, 1].map((k) => g.gateMid[k] + g.out[k] * 3.2) : this.#before(5);
     this.dog.go(x, z, false);
+    if (this.mate?.guard) this.#comeAlong(g);
     if (this.mate) this.mate.go(x + 2.2 * Math.cos(this.rig.yaw), z - 2.2 * Math.sin(this.rig.yaw), false);
     if (this.mate) this.mate.gaze = { ...this.dog, up: 0.3 };
     store.done[level.id] = (store.done[level.id] || 0) + 1;
@@ -568,13 +606,26 @@ export class Game {
     this.world.buildings.closeGate();
     this.ui.hint(null);
     this.audio.finale();
-    setTimeout(() => this.audio.shepherd('done'), 500);
     const i = LEVELS.indexOf(level), next = LEVELS[i + 1];
     setTimeout(() => {
       if (this.world.level !== level || !this.finished || this.state !== 'play') return;
       this.state = 'done';
       this.ui.finish(level, this.flock.sheep.length, next);
     }, 3200);
+  }
+
+  /** Left behind on guard far away, he turns up from outside the picture for the end. */
+  #comeAlong(g) {
+    const m = this.mate, [x, z] = g.gateMid, o = {};
+    m.guard = false;
+    if (Math.hypot(m.x - x, m.z - z) < 40) return;
+    for (const d of [34, 28, 40, 22]) {
+      const px = x + g.out[0] * d, pz = z + g.out[1] * d, q = this.rig.project(px, this.land.ground(px, pz) + 0.5, pz);
+      if (Math.abs(q.x) < 1.1 && Math.abs(q.y) < 1.1 && q.z < 1) continue;
+      if (Land.field(this.land.dogField, px, pz, o).d < 1 || this.land.water(px, pz) > this.land.ground(px, pz)) continue;
+      m.x = px; m.z = pz; m.y = this.land.ground(px, pz);
+      return;
+    }
   }
 
   #render() {

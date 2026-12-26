@@ -51,6 +51,9 @@ export class Rig {
     this.k = k;
   }
 
+  /** Over to the other dog, who may be far away: sets off gently instead of with a jerk. */
+  fetch() { this.soft = 0; }
+
   snap(x, y, z) { this.focus.set(x, y, z); this.first = true; }
 
   update(dt, { dog, flock, land, calm = 0, led = false, title = false, done = false }) {
@@ -72,7 +75,8 @@ export class Rig {
       x = lerp(x, g.s.x, k); z = lerp(z, g.s.z, k);
       if (g.t > 3.6) this.glance = null;
     }
-    const f = this.first ? 1 : damp(this.glance ? 3.2 : 1.1 + this.ahead * 2.3, dt);
+    this.soft = Math.min(1, (this.soft ?? 1) + dt * 0.8);
+    const f = this.first ? 1 : damp((this.glance ? 3.2 : 1.1 + this.ahead * 2.3) * smooth(0, 1, this.soft), dt);
     this.focus.x += (x - this.focus.x) * f;
     this.focus.z += (z - this.focus.z) * f;
     this.focus.y += (land.ground(this.focus.x, this.focus.z) - this.focus.y) * (this.first ? 1 : damp(1.4, dt));
