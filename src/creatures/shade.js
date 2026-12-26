@@ -1,17 +1,23 @@
-// Soft shadows for the dogs and the flock. The shadow map is redrawn only every few pictures on a phone and
+// Soft shadows for everything that moves on the ground: dogs, flock, hares, fox, puffins, birds on foot. The shadow map is redrawn only every few pictures on a phone and
 // shows every leg, which looks nervous under a running animal. These are plain soft ovals that glide along with
 // the body, stretched away from the sun, and new in every picture.
 import * as THREE from 'three';
 import { shared, FOG_VERTEX_PARS, FOG_FRAGMENT_PARS } from '../gfx/globals.js';
-import { damp, lerp } from '../core.js';
+import { damp, lerp, smooth } from '../core.js';
 
 const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere(), at = new THREE.Vector3();
+// `calm`: hops do not touch the shadow, it glides along on the ground; `bird`: it fades as soon as the bird takes off
+export const SMALL = {
+  hare: { half: 0.30, wide: 0.15, high: 0.26, calm: true }, fox: { half: 0.52, wide: 0.14, high: 0.42, calm: true },
+  puffin: { half: 0.13, wide: 0.11, high: 0.32, calm: true }, bird: { half: 0.2, wide: 0.08, high: 0.12, calm: true, bird: true },
+};
 const DOG = { half: 0.86, wide: 0.36, high: 0.62 }, SHEEP = { half: 0.80, wide: 0.46, high: 0.74 };
 
 export class Shades {
-  constructor(land, dogs, sheep) {
+  /** others: { a, k } with a kind of SMALL. */
+  constructor(land, dogs, sheep, others = []) {
     this.land = land;
-    this.list = [...dogs.map((a) => ({ a, k: DOG })), ...sheep.map((a) => ({ a, k: SHEEP }))].map((e) => ({ ...e, lie: 0, gx: 0, gz: 0, fresh: true }));
+    this.list = [...dogs.map((a) => ({ a, k: DOG })), ...sheep.map((a) => ({ a, k: SHEEP })), ...others].map((e) => ({ ...e, lie: 0, gx: 0, gz: 0, fresh: true }));
     const n = this.list.length, g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), 3));
     g.setIndex([0, 2, 1, 0, 3, 2]);
@@ -91,16 +97,18 @@ export class Shades {
     let i = 0;
     for (const e of this.list) {
       const { a, k } = e;
-      const down = k === DOG ? (a.pose === 'lie' && a.speed < 0.3 ? 1 : 0) : a.lie;
+      const down = k === DOG ? (a.pose === 'lie' && a.speed < 0.3 ? 1 : 0) : a.lie || 0;
       e.lie = e.fresh ? down : lerp(e.lie, down, damp(4, dt));
       if (!frustum.intersectsSphere(ball.set(at.set(a.x, a.y, a.z), 3))) { e.fresh = true; continue; }
+      const alight = k.bird ? smooth(1.6, 0.25, a.y - land.ground(a.x, a.z)) : 1; // from high up a bird has no shadow to speak of
+      if (!alight) { e.fresh = true; continue; }
       const r = 0.9, q = e.fresh ? 1 : damp(10, dt);
       e.gx += ((land.ground(a.x + r, a.z) - land.ground(a.x - r, a.z)) / (2 * r) - e.gx) * q;
       e.gz += ((land.ground(a.x, a.z + r) - land.ground(a.x, a.z - r)) / (2 * r) - e.gz) * q;
       e.fresh = false;
-      const size = a.size || 1, up = (a.air || 0) + (a.hop > 0 && k === SHEEP ? a.hop * 0.7 : 0);
+      const size = a.size || 1, up = k.calm ? 0 : (a.air || 0) + (a.hop > 0 && k === SHEEP ? a.hop * 0.7 : 0);
       this.place.setXYZW(i, a.x, land.ground(a.x, a.z), a.z, a.heading);
-      this.shape.setXYZW(i, k.half * size, k.wide * size * (1 + e.lie * 0.15), k.high * size * (1 - e.lie * 0.55), (1 - (a.swim || 0)) / (1 + up * 0.5));
+      this.shape.setXYZW(i, k.half * size, k.wide * size * (1 + e.lie * 0.15), k.high * size * (1 - e.lie * 0.55), alight * (1 - (a.swim || 0)) / (1 + up * 0.5));
       this.ground.setXYZW(i, e.gx, e.gz, up * 0.4, 0); // in a leap it stays closer than it really would
       i++;
     }
