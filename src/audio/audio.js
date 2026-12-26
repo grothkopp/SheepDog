@@ -11,9 +11,10 @@ const SONG_GAIN = 0.34;
 const rnd = makeRng((Date.now() & 0xffff) + 1);
 
 export class Audio {
-  constructor() {
+  constructor(shelf) {
     this.ready = false;
     this.volume = { sound: 1, music: 1 };
+    this.shelf = shelf; // where the playlist remembers how far it has got
     this.level = null;
     this.next = {};
     this.near = { x: 0, z: 0, yaw: 0 };
@@ -33,7 +34,7 @@ export class Audio {
     this.master.connect(comp).connect(c.destination);
     const bus = (v) => { const g = c.createGain(); g.gain.value = v; g.connect(this.master); return g; };
     this.amb = bus(1); this.sfx = bus(1); this.mus = bus(0.8); this.songs = bus(0);
-    if (!ctx) { this.music = new Music(c, this.songs); if (this.place) this.music.scene(this.place); }
+    if (!ctx) { this.music = new Music(c, this.songs, this.shelf); }
 
     // open-air reverb: a long, dark tail
     const len = Math.floor(c.sampleRate * 2.6), ir = c.createBuffer(2, len, c.sampleRate);
@@ -70,8 +71,6 @@ export class Audio {
   }
   suspend() { this.music?.set({ awake: false }); this.ctx?.suspend?.(); }
   resume() { this.ctx?.resume?.(); this.music?.set({ awake: true }); }
-  /** Which song belongs here: the id of a level, or 'title'. */
-  setPlace(place) { this.place = place; this.music?.scene(place); }
   get recorded() { return Boolean(this.music && !this.music.failed); }
 
   #noiseBuffer(sec) {
