@@ -1,7 +1,7 @@
 // Birds: gulls that soar, crows and waders that peck, start up and land again,
 // and a starling murmuration that lives entirely on the GPU.
 import * as THREE from 'three';
-import { patch, shared, FOG_VERTEX_PARS, FOG_FRAGMENT_PARS } from '../gfx/globals.js';
+import { G, patch, shared, FOG_VERTEX_PARS, FOG_FRAGMENT_PARS } from '../gfx/globals.js';
 import { Builder, rgb } from '../gfx/geo.js';
 import { makeRng, TAU, lerp, damp, angleDelta, clamp } from '../core.js';
 
@@ -24,6 +24,7 @@ function birdGeometry({ body, wing, tip, beak, len = 0.42, span = 0.62, chord = 
   return b.build();
 }
 
+// iAct: phase and depth of the wing beat, bank (above zero the right wing is down), folded
 const RIG = /* glsl */ `attribute float aWing; attribute vec4 iPos; attribute vec4 iAct; attribute float iSize;`;
 const BEGIN = /* glsl */ `
   { vec3 p = position; float leg = step(2.0, aWing), w = abs(aWing)*(1.0 - leg), sd = sign(aWing); float fold = iAct.w;
@@ -40,10 +41,10 @@ const BEGIN = /* glsl */ `
     p *= iSize; float ca = cos(iPos.w), sa = sin(iPos.w); p.xz = mat2(ca, sa, -sa, ca)*p.xz;
     transformed = p + iPos.xyz; }`;
 
-let mat, dmat;
+let mat;
 
 export class Birds {
-  constructor(look, agents, shadow = true) {
+  constructor(look, agents) {
     this.agents = agents;
     const base = birdGeometry(look), g = new THREE.InstancedBufferGeometry(), n = agents.length;
     g.index = base.index;
@@ -54,10 +55,7 @@ export class Birds {
     agents.forEach((a, i) => size.setX(i, a.size));
     g.instanceCount = n;
     mat ||= patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'bird', { vPars: RIG, vBegin: BEGIN });
-    dmat ||= patch(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'bird-depth', { vPars: RIG, vBegin: BEGIN });
     this.mesh = new THREE.Mesh(g, mat);
-    this.mesh.customDepthMaterial = dmat;
-    this.mesh.castShadow = shadow;
     this.mesh.frustumCulled = false;
   }
   sync() {
@@ -76,25 +74,34 @@ export const LOOKS = {
   wader: { body: '#ece7dc', wing: '#a39a8a', tip: '#5a534a', beak: '#26241f', leg: '#26241f', len: 0.34, span: 0.42, chord: 0.13 },
 };
 
-/** Gulls ride the updraught along the cliffs. */
+/**
+ * Gulls ride the updraught along the cliffs: an even, unhurried pace whatever the circle, slower against the wind,
+ * long glides and now and then a few deep wing beats.
+ */
 export function soar(n, spots, seed) {
   const r = makeRng(seed);
   return Array.from({ length: n }, () => {
     const s = r.pick(spots);
-    return { cx: s[0] + r.range(-14, 14), cz: s[1] + r.range(-14, 14), h: s[2] + r.range(-4, 9), R: r.range(9, 26), w: r.range(0.16, 0.3) * r.sign(), a: r() * TAU, x: 0, y: 0, z: 0, heading: 0, phase: r() * 9, flap: 0, bank: 0, fold: 0, size: r.range(1.1, 1.4), t: r.range(0, 8), kind: 'soar', e: r.range(0.6, 1) };
+    return { cx: s[0] + r.range(-14, 14), cz: s[1] + r.range(-14, 14), h: s[2] + r.range(-4, 9), R: r.range(12, 28), way: r.sign(), v: r.range(3, 4.4), a: r() * TAU, x: 0, y: 0, z: 0, heading: 0, phase: r() * 9, phase0: r() * 9, flap: 0, bank: 0, fold: 0, size: r.range(1.1, 1.4), t: r.range(0, 14), kind: 'soar', e: r.range(0.6, 1) };
   });
 }
 export function updateSoar(a, dt, time) {
-  a.a += a.w * dt;
-  const sx = Math.sin(time * 0.07 + a.phase) * 9, x = a.cx + Math.cos(a.a) * a.R + sx, z = a.cz + Math.sin(a.a) * a.R * a.e;
-  a.heading = Math.atan2(z - a.z, x - a.x) || 0;
+  const s = Math.sin(a.a), c = Math.cos(a.a), R = a.R * (1 + 0.12 * Math.sin(time * 0.05 + a.phase0)), W = G.uWind.value;
+  const against = -(Math.cos(a.heading) * W.x + Math.sin(a.heading) * W.y); // hangs in the wind, slips away with it
+  a.pace = lerp(a.pace ?? a.v, a.v * (1 - 0.3 * against) * (a.t < 0 ? 1.12 : 1), damp(0.6, dt));
+  a.a += (a.way * a.pace * dt) / Math.max(4, R * Math.hypot(s, c * a.e));
+  const x = a.cx + c * R + Math.sin(time * 0.045 + a.phase0) * 9, z = a.cz + s * R * a.e, dx = x - a.x, dz = z - a.z;
+  if (a.fresh !== false) { a.fresh = false; a.heading = Math.atan2(c * a.e * a.way, -s * a.way); } else if (dt > 0 && Math.hypot(dx, dz) > 1e-4) {
+    const turn = angleDelta(a.heading, Math.atan2(dz, dx));
+    a.heading += turn * damp(4, dt);
+    a.bank = lerp(a.bank, clamp((turn * damp(4, dt) * 3) / dt, -0.6, 0.6) + Math.sin(time * 0.8 + a.phase0 * 3) * 0.07, damp(1.2, dt)); // leans into the bend, rocks a little
+  }
   a.x = x; a.z = z;
-  a.y = a.h + Math.sin(a.a * 2 + a.R) * 2.2;
-  a.bank = -Math.sign(a.w) * 0.42;
+  a.y = a.h + Math.sin(a.a * 2 + a.R) * 1.8 + Math.sin(time * 0.31 + a.phase0) * 0.5;
   a.t -= dt;
-  if (a.t < -1.6) a.t = 3 + (a.R % 5);
-  a.flap = lerp(a.flap, a.t < 0 ? 0.95 : 0.06, damp(3, dt));
-  a.phase += dt * 8;
+  if (a.t < -2.6) a.t = 6 + ((a.R * 7) % 9);
+  a.flap = lerp(a.flap, a.t < 0 ? 0.75 : 0.03, damp(1.6, dt));
+  a.phase += dt * 6;
 }
 
 /** Swallows: they skim the grass around the flock for the flies the sheep stir up. */
@@ -103,7 +110,7 @@ export class Swallows {
     const r = makeRng(seed);
     this.land = land;
     this.at = null;
-    this.agents = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, heading: 0, phase: r() * 9, flap: 0, bank: 0, fold: 0, size: r.range(0.95, 1.15), s: r() * 100, w: r.range(0.42, 0.6) * r.sign(), R: r.range(9, 17) }));
+    this.agents = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, heading: 0, phase: r() * 9, flap: 0, bank: 0, fold: 0, size: r.range(0.95, 1.15), s: r() * 100, w: r.range(0.24, 0.34) * r.sign(), R: r.range(9, 17) }));
   }
   update(dt, flock, time) {
     const m = flock.main, c = (this.at ||= { x: m.x, z: m.z });
@@ -113,11 +120,11 @@ export class Swallows {
       const up = 0.5 + 0.5 * Math.sin(t * 1.3 + a.s * 2), y = Math.max(this.land.ground(x, z), this.land.water(x, z)) + 1.1 + up * up * 5;
       if (Math.hypot(x - a.x, z - a.z) > 4) { a.x = x; a.z = z; a.y = y; }
       const h = Math.atan2(z - a.z, x - a.x), turn = angleDelta(a.heading, h);
-      a.bank = lerp(a.bank, clamp((-turn / Math.max(dt, 0.001)) * 0.45, -1, 1), damp(5, dt));
+      a.bank = lerp(a.bank, clamp((turn / Math.max(dt, 0.001)) * 0.45, -1, 1), damp(5, dt));
       a.flap = lerp(a.flap, y > a.y + 0.004 ? 1 : 0.08, damp(4, dt)); // beats to climb, glides down
       a.heading = h; a.x = x; a.z = z;
       a.y = lerp(a.y, y, damp(6, dt));
-      a.phase += dt * 21;
+      a.phase += dt * 15;
     }
   }
 }
@@ -150,17 +157,17 @@ export class Peckers {
     this.took = false;
     if (scare && !this.agents.some((a) => a.air > 0)) {
       this.spot = (this.spot + 1 + Math.floor(r() * (this.spots.length - 1))) % this.spots.length;
-      for (const a of this.agents) { this.#place(a); a.air = 1; a.delay = r() * 0.6; a.fx = a.x; a.fz = a.z; a.fy = a.y; a.p = 0; a.dur = 5 + r() * 2 + Math.hypot(a.tx - a.x, a.tz - a.z) / 14; a.side = r.range(-9, 9); a.top = r.range(7, 12); }
+      for (const a of this.agents) { this.#place(a); a.air = 1; a.delay = r() * 0.6; a.fx = a.x; a.fz = a.z; a.fy = a.y; a.p = 0; a.dur = 5 + r() * 2 + Math.hypot(a.tx - a.x, a.tz - a.z) / 9; a.side = r.range(-9, 9); a.top = r.range(7, 12); }
       this.took = true;
     }
     for (const a of this.agents) {
-      a.phase += dt * (a.air ? 13 : 4);
+      a.phase += dt * (a.air ? 10 : 4);
       if (a.air) {
         if ((a.delay -= dt) > 0) continue;
         a.p = Math.min(1, a.p + dt / a.dur);
         const p = a.p, e = p * p * (3 - 2 * p), nx = -(a.tz - a.fz), nz = a.tx - a.fx, l = Math.hypot(nx, nz) || 1, w = Math.sin(p * Math.PI);
         const x = lerp(a.fx, a.tx, e) + (nx / l) * a.side * w, z = lerp(a.fz, a.tz, e) + (nz / l) * a.side * w, h = Math.atan2(z - a.z, x - a.x);
-        a.bank = clamp(angleDelta(a.heading, h) * -5, -0.7, 0.7);
+        a.bank = clamp(angleDelta(a.heading, h) * 5, -0.7, 0.7);
         if (Math.hypot(x - a.x, z - a.z) > 0.001) a.heading = h;
         a.x = x; a.z = z;
         a.y = lerp(a.fy, this.land.ground(a.tx, a.tz) + 0.1, e) + a.top * Math.min(1, w * 1.5);

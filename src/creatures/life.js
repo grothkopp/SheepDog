@@ -9,11 +9,14 @@ import { swellAt } from '../world/shore.js';
 import { MOODS } from '../levels/moods.js';
 import { SEASONS } from '../levels/seasons.js';
 import { Herd, RIGS } from './herd.js';
+import { SMALL } from './shade.js';
 import * as Bodies from './bodies.js';
 import { Birds, LOOKS, soar, updateSoar, Peckers, Swallows, Murmuration } from './birds.js';
 import { makeRng, TAU, lerp, clamp, damp, angleDelta, smooth } from '../core.js';
 
 const agent = (x, z, o = {}) => ({ x, y: 0, z, heading: 0, phase: 0, speed: 0, graze: 0, lie: 0, size: 1, hop: 0, look: 1, tint: [1, 1, 1, 0], ...o });
+
+const SOFT = { shadow: false };
 
 export class Life {
   constructor(world) {
@@ -29,10 +32,10 @@ export class Life {
     const note = (kind, a) => this.spots.push({ kind, a });
 
     this.hares = (level.hares || []).map(([x, z]) => agent(x, z, { heading: r() * TAU, state: 'sit', t: r() * 5, y: land.ground(x, z), size: 1.25, hx: x, hz: z }));
-    if (this.hares.length) { herd(Bodies.hareBody(), this.hares, 'hare'); this.hares.forEach((h) => note('hare', h)); }
+    if (this.hares.length) { herd(Bodies.hareBody(), this.hares, 'hare', SOFT); this.hares.forEach((h) => note('hare', h)); }
 
     if (L.donkey) { this.donkey = agent(...L.donkey, { heading: r() * TAU, graze: 1, y: land.ground(...L.donkey), t: 5 }); herd(Bodies.donkeyBody(), [this.donkey], 'donkey'); note('donkey', this.donkey); }
-    if (L.fox) { this.fox = agent(...L.fox, { heading: 1.8, y: land.ground(...L.fox), t: 0, hx: L.fox[0], hz: L.fox[1], size: 1.15 }); herd(Bodies.foxBody(), [this.fox], 'fox'); note('fox', this.fox); }
+    if (L.fox) { this.fox = agent(...L.fox, { heading: 1.8, y: land.ground(...L.fox), t: 0, hx: L.fox[0], hz: L.fox[1], size: 1.15 }); herd(Bodies.foxBody(), [this.fox], 'fox', SOFT); note('fox', this.fox); }
     if (L.farmer) { this.farmer = agent(...L.farmer, { heading: Math.PI / 2, y: land.ground(...L.farmer), look: 0.7, size: 1.12 }); herd(Bodies.farmerBody(), [this.farmer], 'still'); }
     if (L.heron) {
       let [x, z] = L.heron;
@@ -52,7 +55,7 @@ export class Life {
         if (this.puffins.length > 2 && !this.puffins.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
         this.puffins.push(agent(x, z, { y: land.height(x, z), heading: r() * TAU, size: r.range(1.5, 1.75), look: 1, t: r() * 5 }));
       }
-      if (this.puffins.length) { herd(Bodies.puffinBody(), this.puffins, 'still'); note('puffin', this.puffins[0]); }
+      if (this.puffins.length) { herd(Bodies.puffinBody(), this.puffins, 'still', SOFT); note('puffin', this.puffins[0]); }
     }
 
     const flyers = (look, agents) => { const b = new Birds(LOOKS[look], agents); this.birds.push(b); this.group.add(b.mesh); return b; };
@@ -89,6 +92,8 @@ export class Life {
     this.#snow();
     this.#leaves();
     this.time = 0;
+    /** Who gets a soft shadow of its own (shade.js) instead of a sharp one that jumps along with every hop. */
+    this.walkers = [[this.hares, SMALL.hare], [this.fox && [this.fox], SMALL.fox], [this.puffins, SMALL.puffin], [this.crows?.agents, SMALL.bird], [this.waders?.agents, SMALL.bird]].flatMap(([list, k]) => (list || []).map((a) => ({ a, k })));
   }
 
   /** Galway hooker: black hull, tan sails. */
@@ -286,7 +291,7 @@ export class Life {
     this.falling = mesh;
   }
 
-  update(dt, dog, flock, finished) {
+  update(dt, dog, flock, finished, eye) {
     this.time += dt;
     this.sounds.length = 0;
     const land = this.land, r = this.r, o = {};
@@ -334,7 +339,12 @@ export class Life {
     }
     for (const p of this.puffins || []) { p.t -= dt; if (p.t < 0) { p.t = r.range(1, 6); p.heading += r.range(-0.9, 0.9); p.hopV = r() < 0.4 ? 1.6 : 0; } p.hop = Math.max(0, p.hop + (p.hopV || 0) * dt); p.hopV = p.hop > 0 ? p.hopV - 9 * dt : 0; }
     if (this.farmer) { this.farmer.heading = lerp(this.farmer.heading, Math.atan2(dog.z - this.farmer.z, dog.x - this.farmer.x), damp(1, dt)); }
-    for (const g of this.gulls || []) { updateSoar(g, dt, this.time); g.floor = lerp(g.floor ?? 0, Math.max(0, land.height(g.x, g.z) + 6 - g.y), damp(2, dt)); g.y += g.floor; }
+    for (const g of this.gulls || []) {
+      updateSoar(g, dt, this.time);
+      let up = land.height(g.x, g.z) + 6;
+      if (eye) up = Math.max(up, lerp(g.y, eye.y + 5, smooth(30, 13, Math.hypot(g.x - eye.x, g.z - eye.z)))); // over the camera, not right past it
+      g.floor = lerp(g.floor ?? 0, Math.max(0, up - g.y), damp(1.2, dt)); g.y += g.floor;
+    }
     for (const p of [this.crows, this.waders]) if (p) { p.update(dt, dog, flock); if (p.took) this.sounds.push({ type: 'flutter', a: p.agents[0], crow: p === this.crows }); }
     if (this.murmur) this.murmur.uniforms.uOn.value = smooth(0.35, 0.75, this.world.mood);
     if (this.boat) { const b = this.boat, c = this.world.level.coast;

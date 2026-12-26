@@ -114,12 +114,12 @@ export class Game {
     this.help = {};
     this.herd = packs ? new Fold(this.flock.sheep, packs.sheep, this.quality) : new Woolly(this.flock.sheep, this.quality);
     for (const v of [this.pip, this.bailey, this.herd]) v?.group.traverse((o) => { o.castShadow = false; }); // they have soft shadows of their own
-    this.shades = new Shades(this.land, this.mate ? [this.dog, this.mate] : [this.dog], this.flock.sheep);
-    w.scene.add(this.herd.group, this.shades.group, this.ring, this.beam.mesh);
+    w.scene.add(this.herd.group, this.ring, this.beam.mesh);
     this.beam.off();
     w.ground.setDensity(this.ease.now[1]);
     this.life = new Life(w);
-    w.scene.add(this.life.group);
+    this.shades = new Shades(this.land, this.mate ? [this.dog, this.mate] : [this.dog], this.flock.sheep, this.life.walkers);
+    w.scene.add(this.life.group, this.shades.group);
     this.audio.setLevel(level, this.land);
     this.progress = 0;
     this.mood = 0;
@@ -402,7 +402,7 @@ export class Game {
     this.bailey?.update(dt, land);
     this.herd.update(rig.cam, dt);
     this.shades.update(rig.cam, dt, world.sky.now);
-    this.life.update(dt, dog, flock, this.finished);
+    this.life.update(dt, dog, flock, this.finished, rig.cam.position);
     this.#drawRing(dt);
 
     const w = G.uWindT.value, F = rig.focus;
