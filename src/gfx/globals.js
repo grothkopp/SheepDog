@@ -19,6 +19,9 @@ export const G = {
   uWet: { value: 0 },
   uSnow: { value: 0 },
   uHero: { value: new THREE.Vector3(0, -999, 0) },      // the dog, so trees can thin out in front of it
+  uSpot: { value: new THREE.Vector4(0, 0, 0, 0) },      // a patch of sunshine: x, z, brightness, how far the rest steps back
+  uSpotBox: { value: new THREE.Vector4(0, 0, 1, 0) },   // its half width and depth, cos and sin of its turn
+  uSpotR: { value: 1 },                                 // and its round edge
 };
 
 export function initGlobals() {
@@ -44,12 +47,20 @@ vec2 swayAt(vec2 p, float phase){
 const FOG_VARY = 'varying vec3 vWPos;';
 const FOG_FRAG = /* glsl */ `
 varying vec3 vWPos;
-uniform vec3 uFogCol; uniform vec3 uFogSun; uniform vec4 uFog; uniform vec2 uCloud;
+uniform vec3 uFogCol; uniform vec3 uFogSun; uniform vec4 uFog; uniform vec2 uCloud; uniform vec4 uSpot; uniform vec4 uSpotBox; uniform float uSpotR;
 ${COMMON}
 float cloudShade(vec2 p){
   vec2 q = p*0.0042 - uWind.xy*uTime*0.0035;
   float n = textureLod(uNoise, q, 1.0).b*0.7 + textureLod(uNoise, q*2.3+0.21, 1.0).r*0.3;
   return 1.0 - uCloud.y*smoothstep(0.62-uCloud.x*0.35, 0.8-uCloud.x*0.25, n);
+}
+vec3 spotLight(vec3 col, vec2 p){
+  if (uSpot.z + uSpot.w < 0.005) return col;
+  p -= uSpot.xy;
+  p = vec2(p.x*uSpotBox.z - p.y*uSpotBox.w, p.x*uSpotBox.w + p.y*uSpotBox.z);
+  float d = length(max(abs(p) - uSpotBox.xy, 0.0)) - uSpotR, e = 0.45 + uSpotR*0.06;
+  float k = smoothstep(e, -e, d);
+  return col*mix(vec3(1.0 - 0.34*uSpot.w), vec3(1.0) + vec3(0.95, 0.72, 0.5)*uSpot.z*(1.0 - 0.5*uSnow), k) + vec3(0.075, 0.058, 0.032)*k*uSpot.z;
 }
 vec3 applyFog(vec3 col, vec3 wp){
   vec3 v = wp - cameraPosition; float d = length(v); vec3 dir = v/d;
@@ -95,7 +106,7 @@ export function installChunks() {
   C.fog_pars_fragment = `#ifdef USE_FOG\n${FOG_FRAG}\n#endif`;
   C.fog_fragment = '';
   C.tonemapping_fragment = `#ifdef USE_FOG
-    gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vWPos);
+    gl_FragColor.rgb = applyFog(spotLight(gl_FragColor.rgb, vWPos.xz), vWPos);
   #endif\n` + C.tonemapping_fragment;
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(
     /vec3 CustomToneMapping\([^}]*}/, GRADE);

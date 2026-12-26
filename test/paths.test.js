@@ -12,7 +12,9 @@ for (const level of LEVELS.filter((l) => l.time === 'noon')) test(`${level.place
     for (const [x, z] of [p.pts[0], p.pts[p.pts.length - 1]]) {
       const reached = !inPoly(level.bounds, x, z) || land.paths.some((q) => q !== p && polyDist(q.pts, x, z).d < 2.6)
         || near(x, z, land.houses, () => 6.5) || near(x, z, land.nooks, (n) => n.r * n.s + 1.5) || near(x, z, level.boats || [], () => 5)
-        || Object.values(land.goals).some((g) => land.inGoal(x, z, 0, g)) || (level.fields || []).some((f) => f.pts && polyDist([...f.pts, f.pts[0]], x, z).d < 4) || land.cover(x, z, 2) > 0.3;
+        || Object.values(land.goals).some((g) => land.inGoal(x, z, 0, g)) || (level.fields || []).some((f) => (f.pts ? polyDist([...f.pts, f.pts[0]], x, z).d < 4 : Math.hypot(f.x - x, f.z - z) < f.r + 1))
+        || near(x, z, land.nooks.filter((n) => n.kind === 'crannog'), () => 17) // its causeway comes ashore here
+        || land.cover(x, z, 2) > 0.3;
       if (!reached) problems.push(`path ${i} ends in the middle of nowhere at ${x.toFixed(0)},${z.toFixed(0)}`);
     }
     for (const [x, z] of p.pts) {

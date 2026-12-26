@@ -42,7 +42,9 @@ const meadow = {
   },
   heather: (x, z) => smooth(105, 190, Math.hypot(x, z)) * 0.9 + smooth(14, 4, Math.hypot(x + 62, z - 18)) * 0.6,
   sand: () => 0,
-  rivers: [{ width: 9, pts: [[95, -330], [70, -230], [92, -170], [62, -125], [78, -92], [50, -66], [40, -38], [58, -12], [64, 14], [42, 38], [36, 64], [52, 96], [44, 140], [60, 200], [50, 330]] }],
+  rivers: [{ width: 9, pts: [[95, -330], [70, -230], [92, -170], [62, -125], [78, -92], [50, -66], [40, -38], [58, -12], [64, 14], [42, 38], [36, 64], [52, 96], [44, 140], [60, 200], [50, 330]] },
+    { width: 2.8, bank: 3, depth: 0.45, bed: 0.4, ford: true, pts: [[-3, -118], [2, -115.5], [6, -111], [5, -105], [9.5, -100], [16, -98], [18.5, -93], [16, -88], [16.5, -84]] }], // a brook from its spring down to the pond
+  ponds: [{ x: 17, z: -82.5, rx: 8, rz: 5.8 }],
   // the road to the pen, a branch to the farm and its field, a trodden way to the holy well and one to the jetty
   paths: [
     { pts: [[-14, 160], [-4, 130], [2, 84], [4, 50], [-2, 16], [2, -14], [12, -30], [16, -38], [15.5, -43]] },
@@ -52,6 +54,7 @@ const meadow = {
     { pts: [[3.6, 56], [16, 59], [29, 62]], kind: 'foot' },
     { pts: [[-1, 8], [16, 10], [36, 9], [52, 4], [62, 1], [78, -3], [90, -6], [100, -8]], strength: 0.7 }, // over the river to the fairy ring
     { pts: [[-46, 24], [-54, 36], [-64, 46], [-76, 53], [-88, 60]], strength: 0.65 },                    // into the wood
+    { pts: [[-87, 59.4], [-97, 63], [-104, 70], [-108.5, 76]], kind: 'foot' }, // to the charcoal burner
   ],
   dirt: [{ x: 15, z: -47, r: 9, s: 0.55 }, { x: -31, z: -76, r: 6, s: 0.7 }],
   bridges: [{ x: 62.5, z: 1, yaw: -0.23, len: 17, width: 5.2, stone: true }],
@@ -63,7 +66,7 @@ const meadow = {
   houses: [{ x: -38, z: -82, yaw: -0.7, w: 4.8, d: 9.5, smoke: true, tone: 'white' }],
   nooks: [
     { kind: 'well', x: -59, z: 30, yaw: 1.7 }, { kind: 'jetty', x: 31, z: 62, yaw: 0.05 }, { kind: 'orchard', x: -12, z: -88, yaw: 0.15 },
-    { kind: 'oldoak', x: 32, z: -6, yaw: 0.5 }, { kind: 'churns', x: 7, z: 97, yaw: -1.5 }, { kind: 'spring', x: 10, z: -98, yaw: 0.7 },
+    { kind: 'oldoak', x: 32, z: -6, yaw: 0.5 }, { kind: 'churns', x: 7, z: 97, yaw: -1.5 }, { kind: 'spring', x: -4, z: -118.4, yaw: 1.2 }, { kind: 'pool', x: 17, z: -82.5, yaw: 0 },
     { kind: 'fairytree', x: 118, z: -10, yaw: -1.3 }, { kind: 'charcoal', x: -112, z: 74, yaw: 1.9 },
   ],
   fields: [
@@ -125,7 +128,7 @@ const cliffs = {
     return h;
   },
   heather: (x, z) => smooth(46, 70, x) * 1.0 + smooth(10, 3, Math.hypot(x + 30, z - 70)) * 0.5,
-  rivers: [{ width: 7, pts: [[170, -30], [120, -14], [92, 4], [70, 0], [58, 16], [40, 26], [30, 44], [14, 58], [6, 80], [-10, 102], [-34, 120], [-66, 125]], bank: 6, depth: 0.8 }],
+  rivers: [{ width: 7, pts: [[340, -112], [230, -62], [170, -30], [120, -14], [92, 4], [70, 0], [58, 16], [40, 26], [30, 44], [14, 58], [6, 80], [-10, 102], [-34, 120], [-66, 125]], bank: 6, depth: 0.8 }],
   // the road to the ring fort, a branch to the turf bank; footpaths to the huts, the tower, the dolmen and the lookout
   paths: [
     { pts: [[134, 96], [96, 74], [66, 58], [44, 44], [33, 32], [20, 24], [6, 6], [-3, -16], [-6, -26], [-8, -36]], fade: [0, 9] },
@@ -133,7 +136,7 @@ const cliffs = {
     { pts: [[52, -26], [47, -46], [42, -66], [40, -84]], kind: 'foot' },
     { pts: [[6, 6], [-4, 8.5], [-13, 8], [-22, 16], [-35, 30], [-46, 38], [-54, 39.5], [-60, 40]], kind: 'foot' },
     { pts: [[74, 62.5], [66, 76], [60, 85]], kind: 'foot' },
-    { pts: [[40, -84], [26, -93], [4, -98], [-24, -97], [-52, -89], [-76, -79], [-92, -73]], kind: 'foot' }, // behind the ring to the headland
+    { pts: [[40, -84], [26, -93], [4, -98], [-24, -97], [-52, -89], [-76, -79], [-92, -73], [-108, -72], [-118, -73.4]], kind: 'foot' }, // behind the ring to the beacon on the headland
     { pts: [[-4, 8.5], [-14, 24], [-20, 44], [-25, 62], [-25.7, 75]], strength: 0.55 },                        // to the sheepfold
   ],
   dirt: [{ x: -14, z: 7, r: 5, s: 0.7 }],
@@ -205,7 +208,9 @@ const bridge = {
     { pts: [[-7, -18], [-16, -14], [-24, -10], [-30, -7.6]], strength: 0.7 },
     { pts: [[-4, -12], [10, -22], [28, -27], [44, -27], [57, -29]], strength: 0.6 },
     { pts: [[47, -27], [62, -23], [80, -25], [98, -29]], strength: 0.6 }, // on to the water meadow
-    { pts: [[50, -27.6], [47, -44], [50, -62], [53, -76]], kind: 'foot' },
+    { pts: [[50, -27.6], [47, -44], [49, -62], [53, -76], [57, -82], [60.5, -83.8]], kind: 'foot' }, // down to the boat
+    { pts: [[80, -25], [87, -38], [94, -50], [98.5, -60], [100, -66.5]], kind: 'foot' }, // to the causeway of the crannog
+    { pts: [[9, 80], [24, 68], [38, 58], [52, 51], [64, 45]], strength: 0.5 }, // to the stubble field
     { pts: [[2, 66], [-20, 60], [-40, 60], [-66, 66], [-90, 74], [-140, 88]], strength: 0.6 },
     { pts: [[-12, -71], [-12, -80], [-6, -88], [-3, -92]], kind: 'foot' },
   ],
@@ -221,7 +226,7 @@ const bridge = {
     { kind: 'cart', x: -5, z: -57, yaw: 0.6, load: 'apples' }, { kind: 'swing', x: -22.4, z: 54 }, { kind: 'toadstools', x: -56, z: 74 },
     { kind: 'crannog', x: 97, z: -82, yaw: 0.2 }, { kind: 'bothy', x: -133, z: 74, yaw: 0.9 },
   ],
-  boats: [{ x: 53, z: -80, yaw: 0.9 }],
+  boats: [{ x: 62, z: -84.5, yaw: -0.75 }],
   fields: [
     { kind: 'stubble', x: 76, z: 42, r: 12, rz: 7, yaw: 0.2, along: 0.3, clear: true }, { kind: 'rushes', x: -52, z: 14, r: 15, rz: 4, yaw: -0.25 }, { kind: 'rushes', x: 44, z: 18, r: 13, rz: 4, yaw: 0.4 },
     { kind: 'heath', x: -78, z: -48, r: 14, rz: 28 }, { kind: 'lawn', x: -34, z: -48, r: 12, rz: 8, yaw: 0.5 }, { kind: 'long', x: 28, z: -78, r: 11, rz: 18 }, { kind: 'lawn', x: 24, z: 76, r: 12, rz: 9 },
@@ -309,7 +314,7 @@ const strand = {
     fold: { type: 'pen', x: -62, z: 114, w: 28, d: 20, yaw: 0.06, gate: 7, side: 'n', wall: 'wall', style: 'slab' },
   },
   trees: [{ type: 'thorn', x: 24, z: -96, scale: 1.15 }, { type: 'thorn', x: -30, z: 78, scale: 1 }, { type: 'thorn', x: 60, z: 96, rx: 40, rz: 8, n: 8 }, { type: 'thorn', x: -70, z: 100, rx: 30, rz: 8, n: 6 }],
-  boats: [{ x: 38, z: 18, yaw: 0.7 }],
+  boats: [{ x: 38, z: 9.5, yaw: 0.45 }],
   solids: [[38, 18, 1.6]],
   rocks: [
     { x: 70, z: 0, rx: 34, rz: 18, n: 30, size: [0.4, 1.6] }, { x: -80, z: 6, rx: 26, rz: 16, n: 24, size: [0.4, 1.6] }, { x: -10, z: -96, rx: 40, rz: 30, n: 26, size: [0.3, 1.2] },
@@ -348,7 +353,7 @@ const ceann = {
     { pts: [[-71, 36], [-40, 24], [2, 8], [36, 0], [71, -7], [88.5, -13]], strength: 0.7 },
     { pts: [[-26, 92], [0, 90.4], [14, 90], [28, 90], [46, 89], [61, 86.5]], strength: 0.6 },
     { pts: [[-32, 108], [-42, 107], [-52, 105.5], [-60, 104]], strength: 0.7 },
-    { pts: [[87, -12.6], [89.5, -23], [92.5, -34.5]], kind: 'foot' },
+    { pts: [[87, -12.6], [89.5, -23], [92.5, -32], [99, -36.5]], kind: 'foot' },
     { pts: [[34, 90], [37, 95], [40, 100]], strength: 0.5 },
     { pts: [[80, -10], [88, -3], [97, 2], [107, 4]], strength: 0.65 }, // up to the hill fold
   ],
@@ -372,7 +377,7 @@ const ceann = {
   ],
   houses: [
     { x: -58, z: 100, yaw: 1.1, w: 4.8, d: 9.5, smoke: true, tone: 'heather' }, { x: -44, z: 112, yaw: 1.5, w: 4.6, d: 8.5, smoke: true, tone: 'heather' },
-    { x: 66, z: 84, yaw: 0.5, w: 4.6, d: 8.5, smoke: true, tone: 'heather' }, { x: 92, z: -40, yaw: -0.5, w: 4.4, d: 8, smoke: false, tone: 'heather' },
+    { x: 66, z: 84, yaw: 0.5, w: 4.6, d: 8.5, smoke: true, tone: 'heather' }, { x: 103, z: -38, yaw: -0.3, w: 4.4, d: 8, smoke: false, tone: 'heather' },
   ],
   goals: {
     hill: { type: 'pen', x: 121, z: 5, w: 30, d: 24, yaw: -0.05, gate: 7, side: 'w', wall: 'wall', style: 'round' },

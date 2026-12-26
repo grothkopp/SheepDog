@@ -16,7 +16,7 @@ Spielen: https://grothkopp.github.io/SheepDog/
 - **Bailey:** Ab der Landzunge ist ein zweiter Hund dabei und sammelt Verstreute ein. Antippen wechselt den Hund.
 - Am Rechner: Maus oder WASD, Leertaste bellt, Q/E dreht, Mausrad zoomt. Umschalt lässt Pip schleichen.
 
-Auf dem Wegweiser öffnet jede Landschaft eine kleine Karte mit ihren drei Wegen. Jedes Level zeigt zuerst das Ziel und fliegt dann zu Pip. Eine Berührung kürzt den Flug ab.
+Auf dem Wegweiser öffnet jede Landschaft eine kleine Karte mit ihren drei Wegen. Jedes Level zeigt zuerst das Ziel im Sonnenlicht und fliegt dann zu Pip. Beim ersten Start erklärt eine kurze Einführung das Wischen. Sie lässt sich überspringen und in den Einstellungen wieder zeigen. Eine Berührung kürzt den Flug ab.
 
 Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick umstellen. Dort gibt es auch Regler für Musik und Effekte, drei Grafikstufen und Englisch. Wird es auf einem Gerät langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück.
 
@@ -25,7 +25,7 @@ Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick 
 ```
 npm install
 npm run dev      # Spiel unter http://localhost:5173
-npm test         # ein Autopilot hütet jedes Level zu Ende
+npm test         # ein Autopilot hütet jedes Level zu Ende, dazu Prüfungen für Wege, Wasser und Häuser
 npm run build    # nach dist/
 ```
 

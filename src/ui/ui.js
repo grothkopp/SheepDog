@@ -4,6 +4,8 @@ import { store, save } from './store.js';
 import { LEVELS, PLACES } from '../levels/index.js';
 import { TIMES } from '../levels/days.js';
 import { drawMap, INK } from './map.js';
+import { sunDrawing } from './sun.js';
+import { Ghost } from './ghost.js';
 import { clamp } from '../core.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -11,13 +13,11 @@ const svg = (d, vb = '0 0 48 48') => `<svg viewBox="${vb}" aria-hidden="true">${
 const ICON = {
   sheep: svg('<path d="M12 27c-4-1-4-7 0-8 0-5 6-7 9-4 3-4 10-3 11 1 5-1 8 4 5 8 2 4-2 8-6 6-3 3-8 3-10 0-4 2-9 1-9-3z" fill="currentColor"/><path d="M17 31v7M22 32v6M29 32v6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M36 19c4-2 8 1 8 4s-3 4-6 3-5-5-2-7z" fill="currentColor" stroke="rgba(30,45,40,.55)" stroke-width="1.4"/>'),
   bark: svg('<g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 37c-1-9 1-17 7-21l-1-8 7 5c5 0 8 2 11 6l-1 4-8 2 5 5-6 2c-3 0-5 2-5 5"/><path d="M38 21l5-3M39 28h6M37 34l4 3"/></g><circle cx="22.5" cy="19" r="1.7" fill="currentColor"/>'),
+  paw: svg('<path d="M24 24c5 0 11 7 11 12 0 6-6 5-11 4-5 1-11 2-11-4 0-5 6-12 11-12zM17 9c4-1 6 11 2 12s-6-11-2-12zM31 9c-4-1-6 11-2 12s6-11 2-12zM7 19c4-2 9 6 6 9s-10-7-6-9zM41 19c-4-2-9 6-6 9s10-7 6-9z" fill="currentColor"/>'),
   pause: svg('<path d="M18 14v20M30 14v20" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>'),
 };
 
-/** The sun's way over the horizon with its three stations; those already walked are filled. */
-const STATION = { morning: [9, 17], noon: [24, 6.5], afternoon: [39, 17] };
 const count = (lv) => lv.sheep.reduce((a, g) => a + g.n, 0);
-const arch = (list) => svg(`<path d="M3 23h42" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9 17Q24 -4 39 17" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 2.6" opacity=".6"/>${list.map(([t, on]) => { const [x, y] = STATION[t]; return `<circle cx="${x}" cy="${y}" r="4.6" fill="${on ? '#e59a1c' : '#fdfcf6'}" stroke="currentColor" stroke-width="1.7"/>`; }).join('')}`, '0 0 48 26');
 
 export class UI {
   constructor(on) {
@@ -42,8 +42,9 @@ export class UI {
     this.compass.ariaLabel = L.compass;
     this.hintBox = el('div', 'hint');
     this.stick = el('div', 'stick', '<i></i>');
-    this.demo = el('div', 'demo', `<b>${ICON.bark}</b><i></i>`); // a short push of the finger, a long run of the dog
-    hud.append(this.count, this.pauseBtn, this.barkBtn, this.compass, this.hintBox, this.stick, this.demo);
+    this.ghost = new Ghost();
+    this.skip = el('button', 'plain skip', L.lesson.skip);
+    hud.append(this.count, this.pauseBtn, this.barkBtn, this.compass, this.hintBox, this.stick, this.skip, this.ghost.el);
     this.toast = el('button', 'toast');
     this.card = el('div', 'arrive');
     this.pin = el('div', 'pin', svg('<path d="M15 15v20M33 15v20M15 20h18M15 28h18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>'));
@@ -58,6 +59,7 @@ export class UI {
     this.root.append(hud, this.pin, this.card, this.toast, this.title, this.done, this.day, this.pauseMenu, this.album, this.rotate, this.veil);
     const tap = (b, f) => b.addEventListener('click', (e) => { e.stopPropagation(); f(); });
     tap(this.pauseBtn, () => this.on.pause());
+    tap(this.skip, () => this.on.skip());
     tap(this.compass, () => this.on.lookAtStray());
     this.barkBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.on.bark(); });
     this.barkBtn.addEventListener('click', (e) => { if (e.detail === 0) this.on.bark(); });
@@ -75,7 +77,7 @@ export class UI {
     const post = el('div', 'post');
     post.append(el('div', 'pole'));
     PLACES.forEach((p, i) => {
-      const [ga, tr] = L.places[p.id], b = el('button', `finger f${i}`, `<span class="plate"><em lang="ga">${ga}</em><b>${tr}<small>${L.season[p.season]}</small></b></span><i class="km">${arch(TIMES.map((t) => [t, store.done[`${p.id}-${t}`]]))}</i>`);
+      const [ga, tr] = L.places[p.id], b = el('button', `finger f${i}`, `<span class="plate"><em lang="ga">${ga}</em><b>${tr}<small>${L.season[p.season]}</small></b></span><i class="km">${TIMES.map((t) => sunDrawing(t, store.done[`${p.id}-${t}`], true)).join('')}</i>`);
       b.addEventListener('click', () => this.showDay(p));
       post.append(b);
     });
@@ -97,7 +99,7 @@ export class UI {
     d.replaceChildren();
     list.append(el('h2', '', `<span lang="ga">${ga}</span><small>${tr} · ${L.season[place.season]}</small>`));
     for (const lv of LEVELS.filter((l) => l.place === place.id)) {
-      const b = el('button', 'hour', `<i class="sun">${arch([[lv.time, store.done[lv.id]]])}</i><span><b>${L.time[lv.time]}</b>${L.goal[lv.id]}</span><i class="n">${count(lv)}${ICON.sheep}</i>`);
+      const b = el('button', 'hour', `<i class="sun">${sunDrawing(lv.time, store.done[lv.id])}</i><span><b>${L.time[lv.time]}</b>${L.goal[lv.id]}</span><i class="n">${count(lv)}${ICON.sheep}</i>`);
       b.style.setProperty('--hue', INK[lv.time]);
       b.addEventListener('click', () => this.on.play(lv.id));
       list.append(b);
@@ -120,7 +122,8 @@ export class UI {
   }
   setVeil(on) { this.veil.classList.toggle('on', on); }
 
-  arrive(level) {
+  arrive(level, low = false) {
+    this.card.classList.toggle('low', low); // under the goal while the opening flight shows it
     const L = t(), [ga, tr] = L.places[level.place];
     this.card.innerHTML = `<em lang="ga">${ga}</em><b>${tr} · ${L.when(level.season, level.time)}</b><p>${L.goal[level.id]}</p>`;
     this.card.classList.add('on');
@@ -162,6 +165,7 @@ export class UI {
     slide(L.music, 'music');
     slide(L.sound, 'sound', () => this.on.listen()); // a sheep answers, to hear how loud it is
     sw(L.control, L.steer[store.control], () => { const all = Object.keys(L.steer); store.control = all[(all.indexOf(store.control) + 1) % all.length]; });
+    sw(L.lesson.name, L.lesson.show, () => this.on.lesson());
     sw(L.quality, L.q[this.on.quality()], () => { store.quality = (this.on.quality() + 1) % 3; });
     sw(L.language, getLang() === 'de' ? 'Deutsch' : 'English', () => { store.lang = getLang() === 'de' ? 'en' : 'de'; setLang(store.lang); setTimeout(() => this.relabel()); });
     const p = this.on.picture();
@@ -212,8 +216,20 @@ export class UI {
     this.hintKey = key;
     if (text) this.hintBox.textContent = text;
     this.hintBox.classList.toggle('on', Boolean(text));
-    this.demo.classList.toggle('on', key === 'nudge');
     this.compass.classList.toggle('look', key === 'lost' || key === 'stray');
+  }
+
+  /** What the first lesson has to say, with three paw prints for its three parts. Nothing ends it. */
+  teach(q) {
+    this.root.classList.toggle('is-lesson', Boolean(q));
+    if (!q) { this.ghost.off(); this.hintKey = undefined; this.hint(null); return; }
+    const key = `lesson-${q.key}`;
+    if (this.hintKey === key) return;
+    this.hintKey = key;
+    this.root.classList.toggle('is-over', q.key === 'good');
+    const L = t();
+    this.hintBox.innerHTML = `<span class="paws">${[0, 1, 2].map((i) => `<i class="${i < q.n ? 'was' : ''}">${ICON.paw}</i>`).join('')}</span>${L.lesson[q.key] || L.hint[q.key]}`;
+    this.hintBox.classList.add('on');
   }
 
   stickAt(s) {

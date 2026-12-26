@@ -160,9 +160,15 @@ const BUILD = {
     [[-0.7, 0.05], [0.0, -0.1], [0.75, 0.08]].forEach(([u, v]) => s.lathe(u, v, 0.78, [[0, 0.24], [0.5, 0.25], [0.66, 0.15], [0.78, 0.17], [0.82, 0.18], [0.84, 0.01]], C('#b9c0c4'), 10));
     s.pole(-1.7, 0.4, 1.3); s.box(-1.7, 0.4, s.y(-1.7, 0.4) + 1.2, 0.36, 0.34, 0.5, C('#3f7f52'));
   },
-  spring(s) {
-    for (let i = 0; i < 15; i++) { const v = 1.0 + i * 0.42, u = Math.sin(i * 0.5) * 0.55, w = 0.28 + i * 0.022; // the rill itself
-      s.b.face([u - w, s.y(u - w, v) + 0.05, v], [u - w, s.y(u - w, v + 0.5) + 0.05, v + 0.5], [u + w, s.y(u + w, v + 0.5) + 0.05, v + 0.5], [u + w, s.y(u + w, v) + 0.05, v], C(i % 3 ? '#4f8a98' : '#86b4bc')); }
+  spring() {}, // stones and flowers only; the water is the brook that begins here
+  pool(s) { // water lilies
+    const w = s.n.water - s.base + 0.03, pad = C('#4f7d3a');
+    for (const [u, v, n] of [[-3.6, 1.4, 6], [3.2, 2.0, 5], [4.4, -1.6, 4]]) for (let i = 0; i < n; i++) {
+      const a = i * 2.4, q = 0.34 * Math.sqrt(i) * 1.5, x = u + Math.cos(a) * q, z = v + Math.sin(a) * q, r = s.rng.range(0.24, 0.42), cut = s.rng() * TAU, c = s.tone(pad, 0.85, 1.25);
+      if (s.y(x, z) > w - 0.12) continue;
+      for (let k = 0; k < 9; k++) { const p = cut + (k / 9) * 5.7, e = cut + ((k + 1) / 9) * 5.7; s.b.face([x, w, z], [x + Math.cos(e) * r, w + 0.015, z + Math.sin(e) * r], [x + Math.cos(p) * r, w + 0.015, z + Math.sin(p) * r], [x + Math.cos(p) * r, w + 0.015, z + Math.sin(p) * r], c); }
+      if (i % 3 === 1) for (const [m, h, t] of [[8, 0.13, '#f6ece6'], [5, 0.2, '#f3cdd6']]) s.lathe(x, z, w, [[0.01, 0.03], [h, 0.02 * m], [h * 0.7, 0.01]], C(t), m, 0.5);
+    }
   },
   clochan(s) {
     const dome = (R) => Array.from({ length: 9 }, (_, i) => { const t = i / 8; return [0.2 + t * R * 1.32, R * Math.sqrt(1 - t * t * 0.97)]; });

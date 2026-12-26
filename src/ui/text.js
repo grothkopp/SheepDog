@@ -20,6 +20,12 @@ export const T = {
     language: 'Sprache', album: 'Fotos', albumEmpty: 'Noch keine Fotos. Wenn dir unterwegs ein Tier begegnet, landet hier ein Bild davon.', close: 'Zurück',
     done: 'That’ll do, Pip.', doneTwo: 'That’ll do, you two.', doneSub: (n) => `Alle ${n} sind da.`, next: 'Nächster Weg', stay: 'Noch bleiben', rotate: 'Dreh dein Handy quer, dann ist mehr Himmel da.',
     loading: 'Der Nebel zieht auf …', bark: 'Bellen', pause: 'Pause', compass: 'Wo sind die anderen?', start: 'Antippen', control: 'Steuerung', steer: { direct: 'Schubs', finger: 'Finger zeigt', stick: 'Daumenstick' }, quality: 'Grafik', q: ['sparsam', 'mittel', 'schön'], picture: (p) => `Bild ${p.w} × ${p.h}, Display ${p.W} × ${p.H}, ${p.fps} Bilder/s`,
+    lesson: {
+      name: 'Einführung', show: 'zeigen', skip: 'Kann ich schon',
+      watch: 'Wisch irgendwo über den Bildschirm. Das ist dein Kommando: Pip läuft in diese Richtung.', try: 'Jetzt du: Wisch in die Richtung, in die Pip laufen soll.',
+      more: 'Und noch einmal woandershin. Je kräftiger der Wisch, desto schneller und weiter läuft er.',
+      spot: 'Bring Pip in den Sonnenfleck. Finger auflegen hält ihn an.', good: 'Gut gemacht, ihr zwei. Jetzt zu den Schafen.',
+    },
     hint: {
       nudge: 'Gib Pip mit dem Finger einen Schubs, egal wo. Je kräftiger, desto schneller und weiter läuft er.', hold: 'Finger auflegen hält ihn an. Neuer Schubs, neue Richtung.',
       stick: 'Schieb den Daumen dorthin, wo Pip hinlaufen soll.', move: 'Halte den Finger dorthin, wo Pip hinlaufen soll.', push: 'Geh von hinten an die Herde heran. Sie weicht dem Hund aus.', speed: 'Nah bei Pip schleicht er, weiter weg rennt er.',
@@ -50,6 +56,12 @@ export const T = {
     language: 'Language', album: 'Photos', albumEmpty: 'No photos yet. When you meet an animal on the way, a picture of it will appear here.', close: 'Back',
     done: 'That’ll do, Pip.', doneTwo: 'That’ll do, you two.', doneSub: (n) => `All ${n} are in.`, next: 'Next road', stay: 'Stay a while', rotate: 'Turn your phone sideways, there is more sky that way.',
     loading: 'The mist is coming in …', bark: 'Bark', pause: 'Pause', compass: 'Where are the others?', start: 'Tap', control: 'Controls', steer: { direct: 'push', finger: 'point', stick: 'thumbstick' }, quality: 'Graphics', q: ['light', 'medium', 'pretty'], picture: (p) => `Picture ${p.w} × ${p.h}, display ${p.W} × ${p.H}, ${p.fps} per second`,
+    lesson: {
+      name: 'Introduction', show: 'show me', skip: 'I know this',
+      watch: 'Swipe anywhere on the screen. That is your command: Pip runs that way.', try: 'Your turn: swipe the way Pip should run.',
+      more: 'And once more, somewhere else. The stronger the swipe, the faster and further he runs.',
+      spot: 'Bring Pip into the patch of sun. Putting a finger down stops him.', good: 'Well done, you two. Now for the sheep.',
+    },
     hint: {
       nudge: 'Give Pip a push with your finger, anywhere. The stronger, the faster and further he runs.', hold: 'Put a finger down to stop him. New push, new direction.',
       stick: 'Push your thumb the way Pip should run.', move: 'Hold your finger where Pip should run.', push: 'Walk up behind the flock. They move away from the dog.', speed: 'Close to Pip he creeps, further away he runs.',

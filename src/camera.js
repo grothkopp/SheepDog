@@ -39,7 +39,7 @@ export class Rig {
     const from = this.a ||= new THREE.Vector3(), look = this.b ||= new THREE.Vector3();
     from.set(o.x + Math.sin(yaw) * Math.cos(p) * D, y + Math.sin(p) * D, o.z + Math.cos(yaw) * Math.cos(p) * D);
     from.y = Math.max(from.y, land.ground(from.x, from.z) + 5);
-    look.set(o.x, y + 1, o.z);
+    look.set(o.x + Math.sin(yaw) * D * 0.09, y + 1, o.z + Math.cos(yaw) * D * 0.09); // a little high in the picture, the name stands below
     const span = from.distanceTo(cam.position);
     cam.position.lerpVectors(from, cam.position, k);
     cam.position.y += Math.sin(k * Math.PI) * Math.min(26, span * 0.13);
