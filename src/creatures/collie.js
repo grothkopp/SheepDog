@@ -30,7 +30,7 @@ export class Collie {
   update(dt, land) {
     const s = this.sim, sp = s.speed, clips = this.pack.clips, want = {};
     this.t += dt; this.restT += dt; this.pastT += dt;
-    this.turn = lerp(this.turn, s.turn, damp(7, dt));
+    this.turn = lerp(this.turn, s.turn, damp(14, dt)); // which way, and how sharply, he is curving
 
     // --- which animations, and how much of each ---
     const swim = smooth(0.35, 0.8, s.swim), hop = s.hop > 0 ? 1 : 0, move = smooth(0.08, 0.5, sp);
@@ -84,8 +84,8 @@ export class Collie {
     this.beat += dt * 5.6; // an easy, contented wag, not quite once a second
     const bark = s.barkT < 0.34 ? Math.sin((s.barkT / 0.34) * Math.PI) : 0, wag = clamp(s.wag + (s.petted > 0 ? 1 : 0)), beat = Math.sin(this.beat) * wag * 0.4;
     const twist = [
-      [this.neck, -this.look * 0.42, bark * 0.16 + this.lookY * 0.16],
-      [this.head, -this.look * 0.5, bark * 0.3 + this.lookY * 0.28],
+      [this.neck, -this.look * 0.42 - this.turn * 0.14 * move,  bark * 0.16 + this.lookY * 0.16],
+      [this.head, -this.look * 0.5 - this.turn * 0.12 * move,  bark * 0.3 + this.lookY * 0.28],
       [this.jaw, 0, -bark * 0.5],
       ...this.tail.map((b, i) => [b, beat * [0.6, 0.5, 0.4, 0.3][i], -wag * (1 - lying * 0.8) * [0.5, 0.12, 0.1, 0.1][i]]),
     ];
@@ -97,7 +97,7 @@ export class Collie {
     this.pitch = lerp(this.pitch, clamp(slope, -0.6, 0.6) * (1 - swim), damp(8, dt));
     this.crowd.begin();
     this.crowd.row();
-    this.crowd.add(0, s.x, s.y + s.air - swim * 0.2, s.z, s.heading, SIZE, this.pitch, this.turn * 0.1 * run, this.tint);
+    this.crowd.add(0, s.x, s.y + s.air - swim * 0.2, s.z, s.heading, SIZE, this.pitch, this.turn * 0.17 * smooth(3, 7.5, sp), this.tint);
     this.crowd.end();
   }
 
