@@ -38,8 +38,8 @@ test('dog and flock go through all their moods', { skip }, () => {
   step(2);
   dog.halt(); step(60);
   flock.sheep.forEach((s, i) => { s.lieWish = i % 2; s.timer = 20; }); step(4);
-  dog.hop = 0.01; step(0.4); dog.swim = 1; step(0.2);
-  for (const k of ['jump', 'down', 'lie', 'sleep', 'idle']) assert.ok(seen.has(k), k);
+  dog.hop = 0.01; step(0.9); dog.push(1, 0, 9, 20, true); step(0.8); dog.hop = 0.01; step(0.4); dog.swim = 1; step(0.2);
+  for (const k of ['spring', 'jump', 'soar', 'down', 'lie', 'sleep', 'idle']) assert.ok(seen.has(k), k);
   assert.ok(fine(pip.crowd.bones) && fine(fold.crowd.bones));
   assert.equal(fold.crowd.rows, flock.sheep.length);
 });

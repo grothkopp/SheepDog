@@ -9,6 +9,8 @@ const SIZE = 1.85;
 const GAITS = ['walk', 'trot', 'run', 'fast'], PACE = { creep: 0.9, walk: 1.2, trot: 3.5, run: 5.6, fast: 8.6 };
 // from which pace to which he changes from one gait into the next; he likes to run
 const CHANGE = [[1.4, 2.3], [2.8, 3.8], [6.0, 7.8]];
+// the leap: which frames of the animation are run-up, flight and touching down
+const LEAP = { jump: [4, 9.5, 31, 36.5], spring: [3, 8, 31, 36] };
 const PASTIME = ['idle2', 'idle7', 'idle3', 'idle2', 'idle6', 'idle7', 'idle4', 'scratch'];
 
 export class Collie {
@@ -33,12 +35,19 @@ export class Collie {
     this.turn = lerp(this.turn, s.turn, damp(14, dt)); // which way, and how sharply, he is curving
 
     // --- which animations, and how much of each ---
-    const swim = smooth(0.35, 0.8, s.swim), hop = s.hop > 0 ? 1 : 0, move = smooth(0.08, 0.5, sp);
+    const swim = smooth(0.35, 0.8, s.swim), hop = s.hop > 0 || s.gather > 0 || s.landed < 0.2 ? 1 : 0, move = smooth(0.08, 0.5, sp);
     let quick = s.run?.t < 0.35 ? 18 : 9; // out of the blocks at once
     const pose = sp > 0.3 || swim > 0.5 ? 'stand' : s.pose;
     if (pose !== this.rest) { this.rest = pose; this.restT = 0; this.past = 'idle'; this.pastT = 0; }
-    if (hop) { want.jump = 1; quick = 18; }
+    if (hop) {
+      if (s.gather > 0 && !this.leap) this.leap = sp > 3 ? 'jump' : 'spring'; // at a run, or from a walk
+      const high = s.hop > 0 ? Math.sin(Math.min(1, s.hop) * Math.PI) ** 2 * 0.55 : 0; // legs tucked up over the wall
+      this.leap ||= 'jump';
+      this.cycle = 0.79; // he touches down in this step of the gallop
+      want[this.leap] = 1 - high; want.soar = high; quick = 20;
+    }
     else {
+      this.leap = null;
       const dry = 1 - swim;
       if (swim > 0) { want.swim = swim * move; want.float = swim * (1 - move); }
       if (move > 0) {
@@ -112,7 +121,11 @@ export class Collie {
   #phase(n, c) {
     const base = n.replace(/[LR]$/, '');
     if (PACE[base]) return this.cycle + c.lead;
-    if (n === 'jump') return lerp(8, 33, this.sim.hop) / (c.n - 1); // the leap itself, without crouching first
+    if (LEAP[n]) {
+      const { hop, gather, landed } = this.sim, [a, b, d, e] = LEAP[n];
+      return (hop > 0 ? lerp(b, d, Math.min(1, hop)) : landed < 0.5 ? Math.min(e, d + landed * 24) : lerp(a, b, gather || 0)) / (c.n - 1);
+    }
+    if (n === 'soar') return this.sim.hop;
     if (n === 'down') return (this.restT * 24 * 1.35) / (c.n - 1);
     if (n === 'sitDown') return (this.restT * 24 * 1.2) / (c.n - 1);
     if (n === this.past) return (this.pastT * 24) / c.n;

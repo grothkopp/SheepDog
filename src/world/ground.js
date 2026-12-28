@@ -10,7 +10,7 @@ import { SEASONS } from '../levels/seasons.js';
 
 const TRAIL_N = 512, TRAIL_SIZE = 300;
 
-const GROUND = /* glsl */ `
+export const GROUND = /* glsl */ `
 uniform sampler2D tCover; uniform sampler2D tBrush; uniform sampler2D tDirt; uniform sampler2D tTrail; uniform sampler2D tPaint; uniform vec3 uGrass[4];
 const float LAND = ${SIZE.toFixed(1)};
 vec4 coverAt(vec2 p){
@@ -71,6 +71,7 @@ export class Ground {
     this.trailTex.minFilter = this.trailTex.magFilter = THREE.LinearFilter;
     this.trailTex.needsUpdate = true;
     this.trailRow = 0;
+    this.snow = Boolean(SEASONS[land.level.season || 'summer'].snow);
     const dirt = new THREE.DataTexture(land.near(), DIRT_N, DIRT_N, THREE.RGBAFormat);
     dirt.minFilter = dirt.magFilter = THREE.LinearFilter;
     dirt.needsUpdate = true;
@@ -320,17 +321,18 @@ export class Ground {
   stamp(x, z, amount) {
     const i = Math.floor((x / TRAIL_SIZE + 0.5) * TRAIL_N), j = Math.floor((z / TRAIL_SIZE + 0.5) * TRAIL_N);
     if (i < 1 || j < 1 || i > TRAIL_N - 2 || j > TRAIL_N - 2) return;
-    const T = this.trail, k = j * TRAIL_N + i;
-    T[k] = Math.min(255, T[k] + amount);
-    for (const o of [-1, 1, -TRAIL_N, TRAIL_N]) T[k + o] = Math.min(210, Math.max(T[k + o], T[k + o] + amount * 0.45));
+    const T = this.trail, k = j * TRAIL_N + i, most = this.snow ? 120 : 255; // snow is only pressed down
+    if (this.snow) amount *= 0.3;
+    if (T[k] < most) T[k] = Math.min(most, T[k] + amount);
+    for (const o of [-1, 1, -TRAIL_N, TRAIL_N]) if (T[k + o] < most * 0.82) T[k + o] = Math.min(most * 0.82, T[k + o] + amount * 0.45);
   }
 
   update(dt) {
-    // the grass stands up again, a few rows per frame
+    // the grass stands up again, a few rows per frame; snow keeps what was trodden
     this.acc = (this.acc || 0) + dt;
     if (this.acc < 0.066) return;
     this.acc = 0;
-    const T = this.trail, rows = 32;
+    const T = this.trail, rows = this.snow ? 0 : 32;
     for (let r = 0; r < rows; r++) {
       const o = this.trailRow * TRAIL_N;
       for (let i = o; i < o + TRAIL_N; i++) if (T[i]) T[i] -= T[i] > 90 ? 3 : 1;

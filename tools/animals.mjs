@@ -23,7 +23,7 @@ const ANIMALS = {
       idle: ['Idle_1', 1], idle2: ['Idle_2', 1], idle3: ['Idle_3', 1], idle4: ['Idle_4', 1], idle6: ['Idle_6', 1], idle7: ['Idle_7', 1], scratch: ['Scratching', 1],
       walk: ['Walk_F_IP', 1], walkL: ['Walk_L_IP', 1], walkR: ['Walk_R_IP', 1], trot: ['Trot_F_IP', 1], trotL: ['Trot_L_IP', 1], trotR: ['Trot_R_IP', 1],
       run: ['Run_F_IP', 1], runL: ['Run_L_IP', 1], runR: ['Run_R_IP', 1], fast: ['RunFast_F_IP', 1], fastL: ['RunFast_L_IP', 1], fastR: ['RunFast_R_IP', 1],
-      creep: ['Crouch_F_IP', 1], crouch: ['Crouch_Idle_loop_1', 1], bark: ['Bark', 0], jump: ['Jump_Run_IP', 0], swim: ['Swim_F_IP', 1], float: ['Swim_idle', 1],
+      creep: ['Crouch_F_IP', 1], crouch: ['Crouch_Idle_loop_1', 1], bark: ['Bark', 0], jump: ['Jump_Run_IP', 0], spring: ['Jump_F_IP', 0], soar: ['JumpAir_Horiz', 0], swim: ['Swim_F_IP', 1], float: ['Swim_idle', 1],
       down: ['Lie_belly_start', 0], lie: ['Lie_belly_loop_1', 1], lie2: ['Lie_belly_loop_2', 1], sleep: ['Lie_belly_sleep', 1], up: ['Lie_belly_end', 0],
       sitDown: ['Sitting_start', 0], sit: ['Sitting_loop_1', 1], sit2: ['Sitting_loop_2', 1], sitUp: ['Sitting_end', 0],
     },

@@ -44,13 +44,14 @@ export class World {
     G.uWet.value += ((this.sky.now.rain > 0.3 ? 1 : 0) - G.uWet.value) * 0.02;
   }
 
-  update(dt) {
+  /** dogs: whom the gate has to wait for. */
+  update(dt, dogs = []) {
     G.uTime.value += dt;
     const w = G.uWind.value;
     w.z += (this.sky.wind - w.z) * damp(0.5, dt);
     G.uWindT.value += dt * (0.55 + w.z);
     this.ground.update(dt);
-    this.buildings.update(dt);
+    this.buildings.update(dt, dogs);
     this.details.update(dt);
   }
 

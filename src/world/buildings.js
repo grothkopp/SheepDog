@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { G, patch } from '../gfx/globals.js';
 import { Builder, rgb, trs } from '../gfx/geo.js';
 import { makePuffTexture } from '../gfx/textures.js';
-import { makeRng, lerp, noise2, TAU, damp } from '../core.js';
+import { makeRng, lerp, noise2, TAU } from '../core.js';
 import { wallStones, wallMesh } from './stone.js';
+import { Gate } from './gate.js';
 
 let paint;
 /** Vertex-coloured material with painterly mottling; aGlow lights up at night. */
@@ -162,24 +163,18 @@ export class Buildings {
     const diag = 0.09;
     gb.face([0.15, 0.3, 0.05], [0.15 + diag, 0.3, 0.05], [L / 2, 1.08, 0.05], [L / 2 - diag, 1.08, 0.05], c);
     const gate = mesh(gb);
-    const y = land.height(...A), to = (x, z) => [Math.atan2(-(z - A[1]), x - A[0]), Math.atan2(land.height(x, z) - y, L)]; // direction, and tilt with the ground
-    gate.position.set(A[0], y, A[1]);
+    gate.position.set(A[0], land.height(...A), A[1]);
     gate.rotation.order = 'YZX';
-    const shut = to(...B);
-    if (g === land.goal) {
-      const open = to(g.leaf[2], g.leaf[3]), side = Math.sign((B[0] - A[0]) * g.out[1] - (B[1] - A[1]) * g.out[0]) || 1;
-      while ((open[0] - shut[0]) * -side < 0) open[0] -= side * TAU; // it swings outwards, never through the pen
-      Object.assign(this, { gate, gateShut: shut, gateOpen: open, gateTarget: open });
-      [gate.rotation.y, gate.rotation.z] = open;
-    } else [gate.rotation.y, gate.rotation.z] = shut;
+    if (g === land.goal) { this.gate = gate; this.swing = new Gate(land); [gate.rotation.y, gate.rotation.z] = this.swing.at; }
+    else [gate.rotation.y, gate.rotation.z] = [Math.atan2(-(B[1] - A[1]), B[0] - A[0]), Math.atan2(land.height(...B) - land.height(...A), L)];
     this.group.add(gate);
     const pb = new Builder({ aGlow: 1 });
     for (const [x, z] of [A, B]) { const y = land.height(x, z); pb.tube([[x, y - 0.3, z, 0.14], [x, y + 1.5, z, 0.13], [x, y + 1.56, z, 0.01]], 7, wood[0]); }
     this.group.add(mesh(pb));
   }
 
-  closeGate() { if (this.gate) { this.gateTarget = this.gateShut; this.land.shutGate(true); } }
-  openGate() { if (this.gate) { this.gateTarget = this.gateOpen; this.land.shutGate(false); } }
+  /** It starts to swing as soon as nobody is in its way. */
+  closeGate() { this.swing?.close(); }
 
   #bridge(b, rng) {
     const land = this.land, e = b.len / 2, w = b.width / 2;
@@ -323,8 +318,8 @@ export class Buildings {
     this.group.add(mesh2);
   }
 
-  update(dt) {
-    if (this.gate) for (const [i, k] of ['y', 'z'].entries()) this.gate.rotation[k] += (this.gateTarget[i] - this.gate.rotation[k]) * damp(1.6, dt);
+  update(dt, dogs = []) {
+    if (this.gate) { this.swing.update(dt, dogs); [this.gate.rotation.y, this.gate.rotation.z] = this.swing.at; }
     if (this.beam) this.beam.rotation.y -= dt * 0.35;
   }
 }
