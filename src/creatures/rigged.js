@@ -62,8 +62,9 @@ export class Pack {
   /**
    * Pose to world matrices W of the bones, and those times the inverse of the rest pose into out at o.
    * twist: extra turns on top of the animation, [bone, yaw, pitch] in the animal's own frame; children follow.
+   * after: a last say on W before it is used.
    */
-  solve(Q, P, W, out, o, twist = null) {
+  solve(Q, P, W, out, o, twist = null, after = null) {
     const nb = this.count;
     for (let b = 0; b < nb; b++) {
       const q = b * 4, l = 1 / (Math.hypot(Q[q], Q[q + 1], Q[q + 2], Q[q + 3]) || 1), p = this.bones[b].parent;
@@ -76,6 +77,7 @@ export class Pack {
         }
       }
     }
+    after?.(W);
     this.bind(W, out, o);
   }
   bind(W, out, o) {

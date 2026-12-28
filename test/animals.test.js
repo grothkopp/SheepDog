@@ -39,7 +39,21 @@ test('dog and flock go through all their moods', { skip }, () => {
   dog.halt(); step(60);
   flock.sheep.forEach((s, i) => { s.lieWish = i % 2; s.timer = 20; }); step(4);
   dog.hop = 0.01; step(0.9); dog.push(1, 0, 9, 20, true); step(0.8); dog.hop = 0.01; step(0.4); dog.swim = 1; step(0.2);
-  for (const k of ['spring', 'jump', 'soar', 'down', 'lie', 'sleep', 'idle']) assert.ok(seen.has(k), k);
+  for (const k of ['fast', 'down', 'lie', 'sleep', 'idle']) assert.ok(seen.has(k), k);
   assert.ok(fine(pip.crowd.bones) && fine(fold.crowd.bones));
   assert.equal(fold.crowd.rows, flock.sheep.length);
+});
+
+test('the dog stretches out in a leap and comes down on his forelegs', { skip }, () => {
+  const land = new Land(byId('meadow-morning')), dog = new Dog(land, ...byId('meadow-morning').dog), p = pack('dog'), pip = new Collie(dog, p), feet = [];
+  const at = (b, k) => pip.W[p.id[b] * 12 + k], low = (a) => Math.min(at(`foot_${a}.L`, 7), at(`foot_${a}.R`, 7)) + dog.air / 1.85;
+  const step = () => { dog.update(1 / 60, null); pip.update(1 / 60, land); feet.push({ hop: dog.hop, landed: dog.landed, front: low('f'), hind: low('b'), ahead: at('foot_f.L', 3) - at('thigh_f.L', 3), behind: at('foot_b.L', 3) - at('thigh_b.L', 3) }); };
+  dog.push(0, -1, 7, 25, true);
+  for (let i = 0; i < 40; i++) step();
+  dog.hop = 0.001; dog.high = 1.35; dog.gather = 1; feet.length = 0;
+  for (let i = 0; i < 70; i++) step();
+  const mid = feet.find((f) => f.hop > 0.5), down = feet.find((f) => f.hop > 0.5 && f.front < 0.05 || f.hop === 0);
+  assert.ok(mid.ahead > 0.28 && mid.behind < -0.28, `stretched: ${mid.ahead} ${mid.behind}`);
+  assert.ok(down.hind > down.front + 0.15, `forelegs first: ${down.front} ${down.hind}`);
+  for (const f of feet) assert.ok(f.front > -0.02 && f.hind > -0.03, `into the ground: ${JSON.stringify(f)}`);
 });
