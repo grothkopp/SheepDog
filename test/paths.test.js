@@ -28,3 +28,21 @@ for (const level of LEVELS.filter((l) => l.time === 'noon')) test(`${level.place
   });
   assert.deepEqual(problems, []);
 });
+
+for (const level of LEVELS.filter((l) => l.time === 'noon' && l.bridges)) test(`${level.place}: bridges stand on both banks, square enough to the water, and the road leads straight onto them`, () => {
+  const land = new Land(level), problems = [];
+  for (const b of land.bridges) {
+    const at = (u, v) => [b.x + b.c * u - b.s * v, b.z + b.s * u + b.c * v], name = `bridge at ${b.x.toFixed(0)},${b.z.toFixed(0)}`;
+    for (const q of [-1, 1]) for (const v of [-b.width / 2, 0, b.width / 2]) {
+      const [x, z] = at((q * b.len) / 2, v), h = land.height(x, z), gap = land.deck(b, (q * b.len) / 2) - h;
+      if (h < land.water(x, z) + 0.2) problems.push(`${name}: corner ${q},${v} hangs over the water`);
+      if (gap < 0 || gap > 0.3) problems.push(`${name}: corner ${q},${v} is ${gap.toFixed(2)} above the ground`);
+    }
+    for (let u = -b.len / 2; u <= b.len / 2; u += 0.5) for (const v of [-b.width / 2, 0, b.width / 2]) if (land.height(...at(u, v)) > land.deck(b, u)) problems.push(`${name}: the ground comes through at ${u},${v}`);
+    if (b.len > 18) problems.push(`${name} is ${b.len.toFixed(1)} long, it crosses at too much of a slant`);
+    const road = land.paths.find((p) => polyDist(p.pts, b.x, b.z).d < 1);
+    if (!road) { problems.push(`${name}: no road`); continue; }
+    for (const u of [-b.len / 2 - 2, -b.len / 2, 0, b.len / 2, b.len / 2 + 2]) if (polyDist(road.pts, ...at(u, 0)).d > 0.35) problems.push(`${name}: the road passes beside it at ${u.toFixed(0)}`);
+  }
+  assert.deepEqual(problems, []);
+});

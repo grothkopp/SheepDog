@@ -35,7 +35,7 @@ export class Land {
     });
     this.paths = (level.paths || []).map((p) => ({ kind: 'cart', strength: 0.8, fade: [0, 0], ...p, pts: spline(p.pts, 2.5) }));
     this.walls = (level.walls || []).map((w) => ({ kind: 'wall', ...w, pts: w.straight ? w.pts : spline(w.pts, 1.6, w.closed) }));
-    this.bridges = (level.bridges || []).map((b) => ({ len: 11, width: 4.2, yaw: 0, ...b }));
+    this.bridges = (level.bridges || []).map((b) => ({ width: 4.2, yaw: 0, ...b }));
     this.trees = [];
     this.rocks = [];
     this.shrubs = [];
@@ -49,6 +49,7 @@ export class Land {
     this.#riverLevels();
     this.#heights();
     this.#terraces();
+    this.#fitBridges();
     this.#placeBridges();
     this.#nooks();
     this.#cover();
@@ -221,10 +222,35 @@ export class Land {
     return Math.hypot(a, b) / 2;
   }
 
-  #placeBridges() {
+  /**
+   * The level says roughly where a bridge is and which way it points. Here it gets its place: in the middle of the water,
+   * long enough that all four corners stand on the bank, also where the river passes at a slant, and with the road leading straight onto it.
+   */
+  #fitBridges() {
     for (const b of this.bridges) {
       b.c = Math.cos(b.yaw);
       b.s = Math.sin(b.yaw);
+      let lo = Infinity, hi = -Infinity;
+      for (let v = -b.width / 2; v <= b.width / 2 + 0.01; v += b.width / 8) for (let u = -14; u <= 14; u += 0.1) {
+        const x = b.x + b.c * u - b.s * v, z = b.z + b.s * u + b.c * v;
+        if (this.height(x, z) < this.water(x, z) + 0.02) { lo = Math.min(lo, u); hi = Math.max(hi, u); }
+      }
+      const rest = b.stone ? 2.4 : 1.5; // how far it lies on the bank
+      b.x += (b.c * (lo + hi)) / 2;
+      b.z += (b.s * (lo + hi)) / 2;
+      b.len = hi - lo + 2 * rest;
+      for (const p of this.paths) {
+        if (polyDist(p.pts, b.x, b.z).d > 5) continue;
+        p.pts = p.pts.map(([x, z]) => {
+          const u = (x - b.x) * b.c + (z - b.z) * b.s, v = -(x - b.x) * b.s + (z - b.z) * b.c, k = Math.abs(v) < 8 ? v * smooth(b.len / 2 + 12, b.len / 2 + 2, Math.abs(u)) : 0;
+          return [x + b.s * k, z - b.c * k];
+        });
+      }
+    }
+  }
+
+  #placeBridges() {
+    for (const b of this.bridges) {
       const e = b.len / 2, wy = this.water(b.x, b.z), run = 13;
       const end = (q) => {
         const X = (u) => b.x + b.c * u * q, Z = (u) => b.z + b.s * u * q;
