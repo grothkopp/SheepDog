@@ -8,6 +8,7 @@
 //   mate    where the second dog starts
 //   lure    a wrong turning beside the way: some sheep near its gap run in to `to`, unless a dog lies on guard there. Who starts within `field` of it stays put
 //   duet    the introduction to the two dogs happens here; the sheep in the field then leave by `out`
+//   shut    fences put up for this time only
 //   life    what is different from the place's own animals
 export const TIMES = ['morning', 'noon', 'afternoon'];
 
@@ -71,6 +72,7 @@ export const DAYS = {
     morning: {
       to: 'hill', yaw: -1.46, moods: ['harvestmist', 'harvest'], sun: [[74, 20], [118, 36]],
       mate: [-66, 24], duet: true, lure: { gap: [38, -12], r: 15, to: [40, -30], field: 21, out: [46, 1] },
+      shut: [{ kind: 'fence', pts: [[18, -22], [19.5, -34], [26, -47]] }], // the field opens to the road in the afternoon only
       sheep: [{ x: -34, z: -8, n: 20, r: 12 }, { x: 22, z: 32, n: 16, r: 11 }, { x: 42, z: -34, n: 14, r: 9 }, { x: -12, z: 56, n: 6, r: 5 }, { x: 104, z: -20, n: 4, r: 3 }], dog: [-61, 28],
       way: [[-34, -8], [2, 8], [36, 0], [70, -5], [94, 1], [121, 5]],
     },

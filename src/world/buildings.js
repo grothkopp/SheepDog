@@ -222,6 +222,16 @@ export class Buildings {
       const A = at(u0, -w + o, y), D = at(u1, -w + o, y), E = at(u1, w + o, y), F = at(u0, w + o, y), dn = (p) => [p[0], p[1] - 0.12, p[2]];
       B.face(F, E, D, A, c); B.face(dn(F), dn(E), E, F, c); B.face(A, D, dn(D), dn(A), c); B.face(D, E, dn(E), dn(D), c); B.face(F, A, dn(A), dn(F), c);
     }
+    for (const q of [-1, 1]) { // a footing of stone on either bank, for the beams to lie on
+      const cs = ['#8b897d', '#9b9789', '#7a7a72'].map((h) => rgb(h)), y = land.deck(b, e * q) - 0.13, k = 6;
+      for (let i = 0; i < k; i++) {
+        const v0 = lerp(-w - 0.3, w + 0.3, i / k), v1 = lerp(-w - 0.3, w + 0.3, (i + 1) / k) - 0.03, a = q * e - 0.75, z = q * e + rng.range(0.1, 0.24), c = rng.pick(cs).map((n) => n * rng.range(0.85, 1.05));
+        const T = y - rng.range(0, 0.04), L = y - 1.5, [u0, u1] = [Math.min(a, z), Math.max(a, z)];
+        const top = [at(u0, v1, T), at(u1, v1, T), at(u1, v0, T), at(u0, v0, T)], low = [at(u0, v1, L), at(u1, v1, L), at(u1, v0, L), at(u0, v0, L)];
+        B.face(...top, c);
+        for (let j = 0; j < 4; j++) B.face(low[j], low[(j + 1) % 4], top[(j + 1) % 4], top[j], c.map((n) => n * 0.85));
+      }
+    }
     for (const s of [-1, 1]) {
       B.tube([at(-e, s * w * 0.7, land.deck(b, -e) - 0.3), at(0, s * w * 0.7, land.deck(b, 0) - 0.3), at(e, s * w * 0.7, land.deck(b, e) - 0.3)].map((p) => [...p, 0.16]), 6, wood[2]);
       const np = 5;

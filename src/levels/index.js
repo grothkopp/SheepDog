@@ -57,7 +57,7 @@ const meadow = {
     { pts: [[-87, 59.4], [-97, 63], [-104, 70], [-108.5, 76]], kind: 'foot' }, // to the charcoal burner
   ],
   dirt: [{ x: 15, z: -47, r: 9, s: 0.55 }, { x: -31, z: -76, r: 6, s: 0.7 }],
-  bridges: [{ x: 62.5, z: 1, yaw: -0.23, len: 17, width: 5.2, stone: true }],
+  bridges: [{ x: 62.5, z: 1, yaw: -0.23, width: 5.2, stone: true }],
   walls: [
     { pts: arc(114, -9, 22, -148, 152, 22), style: 'bank' },
     { pts: [[-22, 128], [-30, 92], [-26, 66], [-36, 44], [-34, 26]], style: 'tumble' },
@@ -140,7 +140,7 @@ const cliffs = {
     { pts: [[-4, 8.5], [-14, 24], [-20, 44], [-25, 62], [-25.7, 75]], strength: 0.55 },                        // to the sheepfold
   ],
   dirt: [{ x: -14, z: 7, r: 5, s: 0.7 }],
-  bridges: [{ x: 35.5, z: 35.5, yaw: 0.86, len: 13, width: 4.6 }],
+  bridges: [{ x: 35.5, z: 35.5, yaw: 0.86, width: 4.6 }],
   walls: [
     { pts: [[-7, -19], [-22, -22], [-36, -38], [-34, -62], [-18, -78], [6, -82], [26, -72], [34, -50], [28, -30], [14, -19], [2, -17.5]], style: 'cashel' },
     { pts: [[-48, 100], [-43, 84], [-41, 70]], style: 'slab' }, { pts: [[-44, 55], [-46, 40], [-40, 10], [-41, -20]], style: 'slab' },
@@ -215,7 +215,7 @@ const bridge = {
     { pts: [[-12, -71], [-12, -80], [-6, -88], [-3, -92]], kind: 'foot' },
   ],
   dirt: [{ x: -30, z: -73, r: 9, s: 0.5 }, { x: -11.5, z: -70, r: 5, s: 0.7 }, { x: 0.5, z: 26, r: 5, s: 0.7 }, { x: -1, z: 4, r: 4, s: 0.7 }, { x: 58, z: -29, r: 3.5, s: 0.6 }],
-  bridges: [{ x: 0.5, z: 15.5, yaw: Math.PI / 2 + 0.05, len: 17, width: 5.4, stone: true }],
+  bridges: [{ x: 0.5, z: 15.5, yaw: Math.PI / 2 + 0.05, width: 5.4, stone: true }],
   walls: [
     { pts: [[-80, 40], [-50, 34], [-30, 32], [-12, 34]], style: 'round' }, { pts: [[14, 34], [34, 32], [62, 26], [86, 34]], style: 'round' },
     { pts: [[-60, -26], [-56, -56], [-64, -92]], style: 'tumble' }, { pts: [[8, -46], [6, -76], [14, -100], [40, -108]] },
@@ -350,15 +350,15 @@ const ceann = {
   // crossroads between the fields: the road out to the old tree, west to the lime kiln, east over the plank bridge to the round tower
   paths: [
     { pts: [[-62, 168], [-38, 126], [-30, 104], [-22, 70], [-8, 36], [2, 8], [10, -24], [20, -56], [27, -82], [30, -94]], fade: [0, 9] },
-    { pts: [[-71, 36], [-40, 24], [2, 8], [36, 0], [71, -7], [88.5, -13]], strength: 0.7 },
-    { pts: [[-26, 92], [0, 90.4], [14, 90], [28, 90], [46, 89], [61, 86.5]], strength: 0.6 },
+    { pts: [[-71, 36], [-40, 24], [2, 8], [36, -1], [54, -9], [64, -7.8], [71, -6], [78, -4.2], [84, -6], [88.5, -13]], strength: 0.7 },
+    { pts: [[-26, 92], [-6, 88.6], [6, 88], [14, 90], [21, 91.6], [29, 91], [46, 89], [61, 86.5]], strength: 0.6 },
     { pts: [[-32, 108], [-42, 107], [-52, 105.5], [-60, 104]], strength: 0.7 },
     { pts: [[87, -12.6], [89.5, -23], [92.5, -32], [99, -36.5]], kind: 'foot' },
     { pts: [[34, 90], [37, 95], [40, 100]], strength: 0.5 },
-    { pts: [[80, -10], [88, -3], [97, 2], [107, 4]], strength: 0.65 }, // up to the hill fold
+    { pts: [[79, -4.2], [88, -1.5], [97, 2], [107, 4]], strength: 0.65 }, // up to the hill fold
   ],
   dirt: [{ x: 2, z: 8, r: 6, s: 0.55 }, { x: -56, z: 105, r: 6, s: 0.6 }, { x: 62, z: 86.5, r: 4, s: 0.6 }, { x: 28, z: -80, r: 5, s: 0.5 }],
-  bridges: [{ x: 70.5, z: -5, yaw: -0.24, len: 12, width: 4.6 }, { x: 14, z: 90, yaw: 0, len: 13, width: 4.4 }],
+  bridges: [{ x: 71, z: -6, yaw: 0.25, width: 4.6 }, { x: 14, z: 90, yaw: 0.25, width: 4.4 }],
   walls: [
     { pts: [[-17, 38], [-12, 22], [-38, 33], [-64, 41], [-68, 62], [-56, 82], [-34, 80], [-27, 64]] },
     { pts: [[8, 27], [12, 14], [42, 9], [44, 22], [34, 44], [16, 64], [-3, 62], [0, 46]], style: 'slab' },
@@ -428,7 +428,7 @@ const home = {
     { pts: [[-13, -49], [-7, -60], [-4, -74], [4, -84], [5, -91]], strength: 0.55 }, { pts: [[-46, -64], [-64, -62], [-90, -68], [-118, -72]], kind: 'foot' },
   ],
   dirt: [{ x: -26, z: -84, r: 12, s: 0.5 }, { x: 3, z: 22, r: 6, s: 0.5 }, { x: -46, z: -68, r: 6, s: 0.6 }, { x: 5, z: -91, r: 3.5, s: 0.6 }],
-  bridges: [{ x: 59, z: 21.5, yaw: 0.12, len: 12, width: 4.4 }],
+  bridges: [{ x: 59, z: 21.5, yaw: 0.12, width: 4.4 }],
   walls: [
     { pts: [[-4, 32], [-22, 31], [-52, 37], [-60, 60], [-54, 86], [-30, 92], [-2, 88]] }, { pts: [[-2, 88], [-1, 72]] }, { pts: [[-3, 54], [-4, 32]] },
     { pts: [[12, 88], [30, 92], [46, 84], [44, 60], [46, 32], [28, 28], [10, 30]], style: 'round' }, { pts: [[12, 88], [13, 74]], style: 'round' }, { pts: [[12, 56], [10, 30]], style: 'round' },
@@ -476,7 +476,7 @@ export const PLACES = [meadow, cliffs, strand, ceann, bridge, home];
 export const LEVELS = PLACES.flatMap((p) => TIMES.map((time) => {
   const day = DAYS[p.id][time], days = Object.values(DAYS[p.id]);
   return {
-    ...p, ...day, id: `${p.id}-${time}`, place: p.id, time, goal: p.goals[day.to], life: { ...p.life, ...day.life },
+    ...p, ...day, walls: [...(p.walls || []), ...(day.shut || [])], id: `${p.id}-${time}`, place: p.id, time, goal: p.goals[day.to], life: { ...p.life, ...day.life },
     starts: days.map((d) => d.dog), // kept clear at all times, so that the place looks the same the whole day
   };
 }));
