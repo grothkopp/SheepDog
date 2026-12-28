@@ -32,6 +32,17 @@ npm run build    # nach dist/
 
 Jeder Push auf `main` testet, baut und veröffentlicht auf GitHub Pages.
 
+### iPhone-App
+
+`ios/` ist eine Hülle mit [Capacitor](https://capacitorjs.com), die dasselbe Spiel aus `dist/` mitbringt und ohne Netz läuft. Sie braucht Xcode 27 und Node ab Version 24.
+
+```
+npm run ios           # baut das Spiel und kopiert es in die App
+npx cap open ios      # öffnet das Projekt in Xcode
+```
+
+Die kopierten Spieldateien (`ios/App/App/public`) stehen nicht im Repository, nach jeder Änderung am Spiel also erst `npm run ios` ausführen.
+
 | Ordner | Inhalt |
 | --- | --- |
 | `src/levels` | `index.js`: Landschaften als Daten. `days.js`: ihre drei Tageszeiten mit Start, Herde, Weg und Blickrichtung. Dazu Jahreszeiten, Licht- und Wetterstimmungen |
@@ -41,6 +52,7 @@ Jeder Push auf `main` testet, baut und veröffentlicht auf GitHub Pages.
 | `src/creatures` | Pip, Schafe und alle anderen Tiere (`rigged.js`, `collie.js`, `fold.js` für die gekauften Modelle) |
 | `src/audio` | Geräusche, im Browser erzeugt. Bellen (`public/sound`) und Flöte (`public/music/clips`) sind Aufnahmen. `music.js` spielt die Songs als eine Playlist und merkt sich Song und Stelle |
 | `src/ui` | Oberfläche und Texte (Deutsch, Englisch) |
+| `ios`, `capacitor.config.json` | Hülle für die iPhone-App |
 | `tools` | `animals.mjs` packt die gekauften Modelle, dazu Karten, Modellansicht und Bildschirmfotos mit Playwright |
 
 Landschaft, Geräusche und die übrigen Tiere entstehen beim Laden aus Code. Hund und Schafe sind gekaufte Modelle mit Animationen in `public/animals`. Ohne diesen Ordner zeichnet das Spiel auch sie selbst.
