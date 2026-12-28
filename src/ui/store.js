@@ -1,7 +1,7 @@
 // Settings, visited places and photos. Everything stays on the device.
 const KEY = 'sheepdog.v1';
 const device = (navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en'; // German on a German device, English on every other
-const base = { lang: device, sound: 0.7, music: 0.7, control: 'direct', quality: null, most: null, ease: 0, done: {}, hints: {}, photos: {} };
+const base = { lang: device, sound: 0.7, music: 0.7, control: 'direct', quality: null, most: null, since: 0, ease: 0, done: {}, hints: {}, photos: {} };
 let data;
 try { data = { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { data = { ...base }; }
 if (data.v !== 3) { data.v = 3; data.control = 'direct'; } // leading Pip directly replaced the earlier ways to steer

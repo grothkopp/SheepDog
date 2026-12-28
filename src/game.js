@@ -21,7 +21,7 @@ import { UI } from './ui/ui.js';
 import { Beam } from './gfx/beam.js';
 import { Screen } from './gfx/screen.js';
 import { Ease } from './ease.js';
-import { startQuality, tooMuch } from './device.js';
+import { startQuality, stillToo, tooMuch } from './device.js';
 import { store, save } from './ui/store.js';
 import { LEVELS, byId } from './levels/index.js';
 import { clamp, damp, lerp, smooth, noise2 } from './core.js';
@@ -86,7 +86,7 @@ export class Game {
 
   /** Picked in the menu, or else what suits the device. */
   #wanted() {
-    return store.quality ?? this.asked ?? startQuality({ model: window.sheepdogModel, coarse: matchMedia('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, most: store.most });
+    return store.quality ?? this.asked ?? startQuality({ model: window.sheepdogModel, coarse: matchMedia('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, most: stillToo(store.since) ? store.most : null });
   }
   #requality() {
     const q = this.#wanted();
@@ -427,7 +427,14 @@ export class Game {
     if (!this.halted) this.step(dt);
     this.audio.tickMusic();
     this.#render(dt);
-    if (!this.debug && this.ease.frame(dtReal)) this.#eased();
+    if (this.debug) return;
+    if (this.ease.frame(dtReal)) this.#eased();
+    if (store.quality == null && this.asked == null && tooMuch(this.ease, this.quality)) {
+      this.ease.low = 0;
+      store.most = this.quality - 1; // from the next level on
+      store.since = Date.now();
+      save();
+    }
   }
 
   step(dt) {
@@ -689,7 +696,6 @@ export class Game {
     if (scale !== this.scale) { this.scale = scale; this.resize(); }
     this.world?.ground.setDensity(grass);
     store.ease = this.ease.step;
-    if (store.quality == null && this.asked == null && tooMuch(this.ease, this.quality)) store.most = this.quality - 1; // from the next level on
     save();
   }
 }
