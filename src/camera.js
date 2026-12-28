@@ -64,7 +64,8 @@ export class Rig {
       x = lerp(x, m.x, w); z = lerp(z, m.z, w);
       spread = Math.min(d, 34) * smooth(48, 30, d) + Math.min(m.r, 15) * 0.7;
     }
-    if (done) { const c = flock.sheep, n = c.length; x = lerp(dog.x, c.reduce((a, s) => a + s.x, 0) / n, 0.6); z = lerp(dog.z, c.reduce((a, s) => a + s.z, 0) / n, 0.6); }
+    let apart = 0; // a big pen: far enough back for the dog at its gate to stay in the picture
+    if (done) { const c = flock.sheep, n = c.length, mx = c.reduce((a, s) => a + s.x, 0) / n, mz = c.reduce((a, s) => a + s.z, 0) / n; apart = clamp(Math.hypot(mx - dog.x, mz - dog.z) - 9, 0, 12); x = lerp(dog.x, mx, 0.56 - apart * 0.03); z = lerp(dog.z, mz, 0.56 - apart * 0.03); }
     // looking ahead would pull the picture along under the finger, so led by hand he is seen to move first
     this.ahead = lerp(this.ahead ?? 0.35, led ? 0 : 0.35, damp(led ? 12 : 1.5, dt));
     x += dog.vx * this.ahead; z += dog.vz * this.ahead;
@@ -80,7 +81,7 @@ export class Rig {
     this.focus.x += (x - this.focus.x) * f;
     this.focus.z += (z - this.focus.z) * f;
     this.focus.y += (land.ground(this.focus.x, this.focus.z) - this.focus.y) * (this.first ? 1 : damp(1.4, dt));
-    const want = (title ? 25 : done ? 27 : clamp(24 + spread * 0.5, 24, 45)) * this.zoom * (this.near ?? 1);
+    const want = (title ? 25 : done ? 27 + apart * 1.2 : clamp(24 + spread * 0.5, 24, 45)) * this.zoom * (this.near ?? 1);
     // step back a little when dog or bunch come near the edge of the picture
     let over = 0;
     if (!this.first && !title && !done && !this.glance) {

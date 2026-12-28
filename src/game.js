@@ -15,6 +15,7 @@ import { Life } from './creatures/life.js';
 import { Audio } from './audio/audio.js';
 import { Rig } from './camera.js';
 import { Input } from './input.js';
+import { Prints } from './creatures/prints.js';
 import { Lesson } from './lesson.js';
 import { Duet } from './duet.js';
 import { UI } from './ui/ui.js';
@@ -112,7 +113,7 @@ export class Game {
 
   load(id) {
     this.#requality(); // the last level may have shown that this one should be simpler
-    if (this.world) { for (const a of [this.pip, this.bailey, this.herd]) a?.crowd?.dispose(); this.shades.dispose(); this.world.dispose(); this.world = null; }
+    if (this.world) { for (const a of [this.pip, this.bailey, this.herd]) a?.crowd?.dispose(); this.shades.dispose(); this.prints?.dispose(); this.world.dispose(); this.world = null; }
     const level = byId(id), w = (this.world = new World(level, this.quality));
     this.land = w.land;
     this.dog = new Dog(this.land, ...level.dog);
@@ -137,6 +138,8 @@ export class Game {
     this.life = new Life(w);
     this.shades = new Shades(this.land, this.mate ? [this.dog, this.mate] : [this.dog], this.flock.sheep, this.life.walkers);
     w.scene.add(this.life.group, this.shades.group);
+    this.prints = w.ground.snow ? new Prints(this.land, w.ground, this.pack, this.flock.sheep, this.quality) : null;
+    if (this.prints) w.scene.add(this.prints.group);
     this.audio.setLevel(level, this.land);
     this.progress = 0;
     this.mood = 0;
@@ -461,7 +464,7 @@ export class Game {
     const mate = this.mate, dogs = mate ? [dog, mate] : dog;
     if (mate && !this.finished) this.#second(dt);
     for (let i = 0; i < steps; i++) { dog.update(dt / steps, flock, this.finished); mate?.update(dt / steps, flock, this.finished); if (mate) dog.apart(mate); flock.update(dt / steps, dogs); }
-    for (const q of [].concat(dogs)) for (const e of q.events.splice(0)) { if (q === dog && e === 'hop') this.once('hop'); setTimeout(() => this.audio.thud(q.x, q.z), 480); }
+    for (const q of [].concat(dogs)) for (const e of q.events.splice(0)) { if (q === dog && e === 'hop') this.once('hop'); setTimeout(() => this.audio.thud(q.x, q.z), 700); }
     if (dog.swim > 0.6 && !this.wasSwim) this.audio.splash(dog.x, dog.z);
     this.wasSwim = dog.swim > 0.4;
 
@@ -492,11 +495,12 @@ export class Game {
     }
     this.#shine(dt);
     G.uHero.value.set(dog.x, rig.tour ? -999 : dog.y + 0.6, dog.z);
-    world.update(dt);
+    world.update(dt, this.pack);
     this.pip.update(dt, land);
     this.bailey?.update(dt, land);
     this.herd.update(rig.cam, dt);
     this.shades.update(rig.cam, dt, world.sky.now);
+    this.prints?.update();
     this.life.update(dt, dog, flock, this.finished, rig.cam.position);
     this.#drawRing(dt);
     this.fences.forEach((r, i) => this.#drawFence(dt, r, this.pack[i]));
@@ -660,12 +664,12 @@ export class Game {
 
   #finish(level) {
     this.finished = true;
-    // Pip sits down by the gate, or in front of the flock where there is none
-    const g = this.land.goal, [x, z] = g.type === 'pen' ? [0, 1].map((k) => g.gateMid[k] + g.out[k] * 3.2) : this.#before(5);
+    // Pip sits down beside the gate, out of its way, or in front of the flock where there is none
+    const g = this.land.goal, pen = g.type === 'pen', [x, z] = pen ? this.land.bySide() : this.#before(5);
     this.dog.go(x, z, false);
     for (const d of this.pack) d.guard = false;
     if (this.mate && Math.hypot(this.mate.x - x, this.mate.z - z) > 40) this.#unseen(this.mate, x, z);
-    if (this.mate) this.mate.go(x + 2.2 * Math.cos(this.rig.yaw), z - 2.2 * Math.sin(this.rig.yaw), false);
+    if (this.mate) this.mate.go(...(pen ? this.land.bySide(1) : [x + 2.2 * Math.cos(this.rig.yaw), z - 2.2 * Math.sin(this.rig.yaw)]), false);
     if (this.mate) this.mate.gaze = { ...this.dog, up: 0.3 };
     store.done[level.id] = (store.done[level.id] || 0) + 1;
     save();

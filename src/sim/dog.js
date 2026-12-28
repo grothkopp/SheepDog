@@ -6,6 +6,9 @@ import { Land } from '../world/land.js';
 export const DOG = { creep: 1.7, trot: 5.2, run: 10.2 };
 /** Sheep keep this far from a dog that is lying on guard, in metres. */
 export const GUARD = 8.5;
+/** A leap: seconds in the air and how high, over a wall and over a sheep. Before it he gathers himself for a moment. */
+const FLY = { hop: { t: 0.74, high: 1.35 }, over: { t: 0.66, high: 1.32 } }, GATHER = 0.22;
+const STEEP = 0.45; // he leaps a wall he runs at, and runs along one he only grazes: sine of the angle between them
 
 export class Dog {
   constructor(land, x, z, pace = 1) {
@@ -18,7 +21,10 @@ export class Dog {
     this.idle = 0;           // seconds without anything to do
     this.pose = 'stand';     // stand, lie, sit
     this.pressure = 0.4;
-    this.hop = 0;            // 0..1 progress of a wall jump
+    this.hop = 0;            // 0..1 progress of a leap, from taking off to touching down
+    this.gather = 0;         // 0..1 the moment before it, while the hind legs come under him
+    this.landed = 9;         // seconds since the last one
+    this.fly = { x: 1, z: 0, v: 5, t: FLY.hop.t };         // how it goes: direction x, z, pace v, seconds t
     this.air = 0;
     this.high = 1.5;         // how high the leap goes
     this.swim = 0;
@@ -112,12 +118,21 @@ export class Dog {
     // a sheep in the way: a small step aside if that will do, a leap over its back if not
     if (flock && this.hop <= 0 && want > 1.2 && this.speed > 1) {
       const e = this.#ahead(flock, this.vx / this.speed, this.vz / this.speed);
-      if (e.over) this.#leap('over');
+      if (e.over) this.#leap('over', this.vx / this.speed, this.vz / this.speed, clamp(this.speed, 5, 8.5));
       else if (e.side && !(this.run?.live < 0.12)) {
         const k = e.side * 0.75, l = Math.hypot(1, k), x = dx;
         dx = (dx - dz * k) / l; dz = (dz + x * k) / l;
       }
     }
+
+    // walls and fences: over them in one clean leap, or along them
+    this.landed += dt;
+    let ready = false;
+    if (this.hop <= 0) {
+      const w = this.#wall(dx, dz, want);
+      if (w) { dx = w.x; dz = w.z; ready = w.ready; if (ready) want = clamp(want, 3.4, 7.6); }
+    }
+    this.gather = ready || this.hop > 0 ? Math.min(1, this.gather + dt / GATHER) : Math.max(0, this.gather - dt * 8);
 
     // water slows, but never stops, a collie
     const depth = land.water(this.x, this.z) - land.ground(this.x, this.z);
@@ -125,9 +140,15 @@ export class Dog {
     if (depth > 0.1) want *= 0.62;
 
     // a fresh push is answered at once, after that he runs with some weight and rounds off his turns
-    const acc = damp(this.run ? (this.hop > 0 ? 0 : lerp(15, 5.5, smooth(0.12, 0.45, this.run.t))) : want > this.speed ? 4.2 : 6, dt);
-    this.vx += (dx * want - this.vx) * acc;
-    this.vz += (dz * want - this.vz) * acc;
+    const acc = damp(this.run ? lerp(15, 5.5, smooth(0.12, 0.45, this.run.t)) : want > this.speed ? 4.2 : 6, dt);
+    if (this.hop > 0) { // nobody turns in the air
+      const f = this.fly, k = damp(16, dt);
+      this.vx += (f.x * f.v - this.vx) * k;
+      this.vz += (f.z * f.v - this.vz) * k;
+    } else {
+      this.vx += (dx * want - this.vx) * acc;
+      this.vz += (dz * want - this.vz) * acc;
+    }
     this.speed = Math.hypot(this.vx, this.vz);
     if (this.speed < 0.05 && !want) this.vx = this.vz = this.speed = 0;
     this.x += this.vx * dt;
@@ -139,23 +160,18 @@ export class Dog {
       this.x += o.gx * (0.34 - o.d); this.z += o.gz * (0.34 - o.d);
     }
 
-    // over walls and fences in one clean leap
-    const wall = Land.field(land.hopField, this.x, this.z, o).d;
-    if (this.hop <= 0 && wall < 0.95 && this.speed > 0.8 && this.vx * o.gx + this.vz * o.gz < -0.3) {
-      this.#leap('hop');
-    }
     if (this.hop > 0) {
-      this.hop += dt * 1.9;
-      const l = Math.hypot(this.vx, this.vz) || 1, v = Math.max(l, 5.2);
-      this.vx *= v / l; this.vz *= v / l;
-      this.air = Math.sin(Math.min(1, this.hop) * Math.PI) * this.high;
+      this.hop += dt / this.fly.t;
+      this.air = 4 * this.high * this.hop * Math.max(0, 1 - this.hop);
       if (this.hop >= 1) {
-        this.hop = 0;
-        this.air = 0;
-        if (wall < 0.3) this.hop = 0.35; // landed on the wall: push off again
-        else if (flock && !this.twice && this.#under(flock)) { this.hop = 0.3; this.twice = true; } // or in the middle of the flock
+        this.hop = this.air = this.gather = this.landed = 0;
+        if (flock && !this.twice && this.#under(flock)) { this.#leap('over', this.fly.x, this.fly.z, 5); this.events.pop(); this.twice = true; } // in the middle of the flock: once more
       }
-    } else if (flock) this.#jostle(flock, dt);
+    } else {
+      Land.field(land.hopField, this.x, this.z, o);
+      if (o.d < 0.3) { const k = Math.min(0.3 - o.d, 3 * dt); this.x += o.gx * k; this.z += o.gz * k; } // not into a wall either
+      if (flock) this.#jostle(flock, dt);
+    }
 
     if (this.speed > 0.15) {
       const h = Math.atan2(this.vz, this.vx), dh = angleDelta(this.heading, h);
@@ -177,13 +193,52 @@ export class Dog {
     this.wag = lerp(this.wag, finished ? 1 : 0, damp(1.5, dt));
   }
 
-  #leap(kind) {
+  #leap(kind, x, z, v) {
     this.hop = 0.001;
-    this.high = kind === 'over' ? 1.32 : 1.5;
+    this.high = FLY[kind].high;
+    this.fly = { x, z, v, t: FLY[kind].t };
     this.twice = false;
-    const l = this.speed, v = Math.max(l, 5);
-    this.vx *= v / l; this.vz *= v / l;
     this.events.push(kind);
+  }
+
+  /**
+   * A wall in direction dx, dz. He takes off so that the wall lies under the middle of the leap, steers a little more
+   * squarely at it, and comes down where there is room. A wall he meets at a flat angle he follows instead.
+   */
+  #wall(dx, dz, want) {
+    const l0 = Math.hypot(dx, dz);
+    if (want < 0.6 || l0 < 0.05) return null;
+    dx /= l0; dz /= l0;
+    const { land } = this, o = this._w || (this._w = {}), T = FLY.hop.t, v = clamp(this.speed, 4.2, 7.6);
+    const at = (F, s, x = dx, z = dz) => Land.field(F, this.x + x * s, this.z + z * s, o);
+    const here = at(land.hopField, 0).d, far = v * (T / 2 + GATHER) + 0.6;
+    if (here > far + 0.5) return null;
+    const gx = o.gx, gz = o.gz, along = -(dx * gx + dz * gz), limit = this.landed < 2 ? 0.75 : STEEP;
+    const stuck = this.held0 > 0.5 && here < 1.3 && along > 0.05, left = this.run ? this.run.left : this.target ? Math.hypot(this.target.x - this.x, this.target.z - this.z) : 0;
+    let s = 0;
+    while (s < far && at(land.hopField, s).d > 0.3 && Land.field(land.dogField, this.x + dx * s, this.z + dz * s, o).d > 0) s += 0.25;
+    if (s < far && at(land.hopField, s).d <= 0.3 && (left > s + 0.4 || stuck)) {
+      at(land.hopField, Math.max(0, s - 0.5));
+      const nx = -o.gx, nz = -o.gz, into = dx * nx + dz * nz;
+      if (into > limit || stuck) {
+        const k = Math.max(0, 0.8 - into), l = Math.hypot(dx + nx * k, dz + nz * k), x = (dx + nx * k) / l, z = (dz + nz * k) / l;
+        if (s > (v * T) / 2) return { x, z, ready: s < (v * T) / 2 + Math.max(this.speed, 2) * GATHER };
+        // where to: not onto the next wall, a rock or a tree
+        const pace = clamp(v, 3.4, Math.max(3.4, s / (0.25 * T)));
+        let best = pace, room = -1;
+        for (const q of [1, 0.85, 1.2, 0.7, 1.45]) {
+          const u = pace * q, d = Math.min(at(land.hopField, u * T, x, z).d, at(land.dogField, u * T, x, z).d + 0.3);
+          if (u * T < s + 0.8) continue;
+          if (d > 0.75) { best = u; break; }
+          if (d > room) { room = d; best = u; }
+        }
+        this.#leap('hop', x, z, best);
+        return { x, z, ready: true };
+      }
+    }
+    if (along <= 0 || here > 1.7) return null;
+    const k = along * smooth(1.7, 0.8, here), x = dx + gx * k, z = dz + gz * k, l = Math.hypot(x, z) || 1; // along it
+    return { x: (x / l) * l0, z: (z / l) * l0, ready: false };
   }
 
   /** What stands in the way in direction x, z: over = close enough in front to jump now, side = pass it to the right (1) or left (-1). */
@@ -198,7 +253,7 @@ export class Dog {
       if (Math.abs(lat) > w + 0.3) continue;
       best = a;
       const run = v - (s.vx * x + s.vz * z); // closing in at
-      out.over = v > 3.6 && run > 1.5 && Math.abs(lat) < w && a < Math.max(1.15, run * 0.27);
+      out.over = v > 3.6 && run > 1.5 && Math.abs(lat) < w && a < Math.max(1.3, run * 0.33);
       out.side = v > 4.5 && run > 2 && Math.abs(lat) < w * 0.6 ? 0 : lat > 0 ? -1 : 1; // fast and straight at it: over it goes
     }
     return out;

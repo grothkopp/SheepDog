@@ -708,6 +708,20 @@ export class Land {
     }
     if (any) { const E = edt(nook, N); for (let k = 0; k < n; k++) if (E[k] < S[k]) S[k] = E[k]; }
   }
+  /** Is somebody here in the way of the gate as it swings shut, or still inside and about to come out? */
+  byGate(x, z, r = 0.9) {
+    const g = this.goal, [hx, hz] = g.hinge, l = Math.hypot(g.latch[0] - hx, g.latch[1] - hz), out = (x - hx) * g.out[0] + (z - hz) * g.out[1];
+    return Math.hypot(x - hx, z - hz) < l + r && out > -1.6;
+  }
+  /** Where a dog can sit and watch it close: outside, beside the post it shuts against, k = 0 or 1 for the second dog. */
+  bySide(k = 0) {
+    const g = this.goal, [hx, hz] = g.hinge, l = Math.hypot(g.latch[0] - hx, g.latch[1] - hz), ux = (g.latch[0] - hx) / l, uz = (g.latch[1] - hz) / l, o = {};
+    for (const [a, b] of [[1.7, 1.7], [1.7, 2.8], [0.6, 4], [-1, l + 1.5]]) { // along the wall, and away from it
+      const x = g.latch[0] + ux * (a + 1.7 * k) + g.out[0] * (b + 0.7 * k), z = g.latch[1] + uz * (a + 1.7 * k) + g.out[1] * (b + 0.7 * k);
+      if (Land.field(this.dogField, x, z, o).d > 0.7 && Land.field(this.hopField, x, z, o).d > 0.6 && !this.byGate(x, z, 1)) return [x, z];
+    }
+    return [0, 1].map((i) => g.gateMid[i] + g.out[i] * (l + 2 + k));
+  }
   /** The gate of the goal is shut or open: the dog leaps over a shut one like over any fence. */
   shutGate(shut) {
     const g = this.goal, J = this.hopField;
