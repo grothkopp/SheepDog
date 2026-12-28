@@ -7,7 +7,8 @@ export const DOG = { creep: 1.7, trot: 5.2, run: 10.2 };
 /** Sheep keep this far from a dog that is lying on guard, in metres. */
 export const GUARD = 8.5;
 /** A leap: seconds in the air and how high, over a wall and over a sheep. Before it he gathers himself for a moment. */
-const FLY = { hop: { t: 0.74, high: 1.35 }, over: { t: 0.66, high: 1.32 } }, GATHER = 0.22;
+const FLY = { hop: { t: 0.74, high: 1.35 }, over: { t: 0.66, high: 1.32 } };
+export const GATHER = 0.22;
 const STEEP = 0.45; // he leaps a wall he runs at, and runs along one he only grazes: sine of the angle between them
 
 export class Dog {
