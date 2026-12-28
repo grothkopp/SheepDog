@@ -8,6 +8,7 @@ import { sunDrawing } from './sun.js';
 import { Ghost } from './ghost.js';
 import pip from './pip.jpg';
 import bailey from './bailey.jpg';
+import wordmark from './wordmark.svg';
 import { clamp } from '../core.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -74,7 +75,7 @@ export class UI {
   #title() {
     const L = t(), box = this.title;
     box.replaceChildren();
-    const name = el('div', 'name', '<h1>A Sheepdog’s<br>Tale</h1><p>A Year on Ireland’s Wild Coast</p>');
+    const name = el('div', 'name', `<h1><img src="${wordmark}" alt="A Sheepdog’s Tale"></h1><p>A Year on Ireland’s Wild Coast</p>`);
     name.lang = 'en'; // the name stays the same in every language
     const post = el('div', 'post');
     post.append(el('div', 'pole'));
@@ -91,7 +92,7 @@ export class UI {
     const add = (label, f) => { const b = el('button', 'plain', label); b.addEventListener('click', f); foot.append(b); return b; };
     add(L.album, () => this.showAlbum());
     add(L.settings, () => this.showSettings());
-    add(getLang() === 'de' ? 'English' : 'Deutsch', () => { store.lang = getLang() === 'de' ? 'en' : 'de'; save(); setLang(store.lang); this.relabel(); });
+    add(getLang() === 'de' ? 'English' : 'Deutsch', () => { store.lang = store.tongue = getLang() === 'de' ? 'en' : 'de'; save(); setLang(store.lang); this.relabel(); });
     box.append(name, go, post, foot);
   }
 
@@ -122,7 +123,11 @@ export class UI {
     if (state === 'pause' || state === 'set') this.#pause();
     this.wake();
   }
-  setVeil(on) { this.veil.classList.toggle('on', on); }
+  setVeil(on) {
+    this.veil.classList.toggle('on', on);
+    const first = !on && document.getElementById('splash'); // the picture from index.html, up until the first landscape is there
+    if (first) { first.classList.add('gone'); setTimeout(() => first.remove(), 1500); }
+  }
 
   arrive(level, low = false) {
     this.card.classList.toggle('low', low); // under the goal while the opening flight shows it
@@ -178,8 +183,8 @@ export class UI {
     slide(L.sound, 'sound', () => this.on.listen()); // a sheep answers, to hear how loud it is
     sw(L.control, L.steer[store.control], () => { const all = Object.keys(L.steer); store.control = all[(all.indexOf(store.control) + 1) % all.length]; });
     sw(L.lesson.name, L.lesson.show, () => this.on.lesson());
-    sw(L.quality, L.q[this.on.quality()], () => { store.quality = (this.on.quality() + 1) % 3; });
-    sw(L.language, getLang() === 'de' ? 'Deutsch' : 'English', () => { store.lang = getLang() === 'de' ? 'en' : 'de'; setLang(store.lang); setTimeout(() => this.relabel()); });
+    sw(L.quality, store.quality == null ? L.auto(L.q[this.on.quality()]) : L.q[store.quality], () => { store.quality = store.quality == null ? 0 : store.quality < 2 ? store.quality + 1 : null; });
+    sw(L.language, getLang() === 'de' ? 'Deutsch' : 'English', () => { store.lang = store.tongue = getLang() === 'de' ? 'en' : 'de'; setLang(store.lang); setTimeout(() => this.relabel()); });
     const p = this.on.picture();
     set.append(el('p', 'fine', L.picture(p)));
     m.append(col, set);

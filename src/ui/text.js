@@ -19,7 +19,7 @@ export const T = {
     sheep: 'Schafe', play: 'Losgehen', on: 'Weiter', resume: 'Weiter', restart: 'Neu beginnen', map: 'Zum Wegweiser', sound: 'Effekte', music: 'Musik', settings: 'Einstellungen',
     language: 'Sprache', album: 'Fotos', albumEmpty: 'Noch keine Fotos. Wenn dir unterwegs ein Tier begegnet, landet hier ein Bild davon.', close: 'Zurück',
     done: 'That’ll do, Pip.', doneTwo: 'That’ll do, you two.', doneSub: (n) => `Alle ${n} sind da.`, next: 'Nächster Weg', stay: 'Noch bleiben', rotate: 'Dreh dein Handy quer, dann ist mehr Himmel da.',
-    loading: 'Der Nebel zieht auf …', pause: 'Pause', compass: 'Wo sind die anderen?', start: 'Antippen', control: 'Steuerung', steer: { direct: 'Schubs', finger: 'Finger zeigt', stick: 'Daumenstick' }, quality: 'Grafik', q: ['sparsam', 'mittel', 'schön'], picture: (p) => `Bild ${p.w} × ${p.h}, Display ${p.W} × ${p.H}, ${p.fps} Bilder/s`,
+    loading: 'Der Nebel zieht auf …', pause: 'Pause', compass: 'Wo sind die anderen?', start: 'Antippen', control: 'Steuerung', steer: { direct: 'Schubs', finger: 'Finger zeigt', stick: 'Daumenstick' }, quality: 'Grafik', q: ['sparsam', 'mittel', 'schön'], auto: (q) => `automatisch (${q})`, picture: (p) => `Bild ${p.w} × ${p.h}, Display ${p.W} × ${p.H}, ${p.fps} Bilder/s`,
     lesson: {
       name: 'Einführung', show: 'zeigen', skip: 'Kann ich schon',
       watch: 'Wisch irgendwo über den Bildschirm. Das ist dein Kommando: Pip läuft in diese Richtung.', try: 'Jetzt du: Wisch in die Richtung, in die Pip laufen soll.',
@@ -60,7 +60,7 @@ export const T = {
     sheep: 'sheep', play: 'Set off', on: 'Continue', resume: 'Continue', restart: 'Start again', map: 'To the signpost', sound: 'Effects', music: 'Music', settings: 'Settings',
     language: 'Language', album: 'Photos', albumEmpty: 'No photos yet. When you meet an animal on the way, a picture of it will appear here.', close: 'Back',
     done: 'That’ll do, Pip.', doneTwo: 'That’ll do, you two.', doneSub: (n) => `All ${n} are in.`, next: 'Next road', stay: 'Stay a while', rotate: 'Turn your phone sideways, there is more sky that way.',
-    loading: 'The mist is coming in …', pause: 'Pause', compass: 'Where are the others?', start: 'Tap', control: 'Controls', steer: { direct: 'push', finger: 'point', stick: 'thumbstick' }, quality: 'Graphics', q: ['light', 'medium', 'pretty'], picture: (p) => `Picture ${p.w} × ${p.h}, display ${p.W} × ${p.H}, ${p.fps} per second`,
+    loading: 'The mist is coming in …', pause: 'Pause', compass: 'Where are the others?', start: 'Tap', control: 'Controls', steer: { direct: 'push', finger: 'point', stick: 'thumbstick' }, quality: 'Graphics', q: ['light', 'medium', 'pretty'], auto: (q) => `automatic (${q})`, picture: (p) => `Picture ${p.w} × ${p.h}, display ${p.W} × ${p.H}, ${p.fps} per second`,
     lesson: {
       name: 'Introduction', show: 'show me', skip: 'I know this',
       watch: 'Swipe anywhere on the screen. That is your command: Pip runs that way.', try: 'Your turn: swipe the way Pip should run.',

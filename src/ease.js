@@ -12,6 +12,7 @@ export class Ease {
     this.reset();
     this.good = 0;      // seconds of steady running at this step
     this.falls = 0;     // how often a finer step turned out too much
+    this.low = 0;       // seconds in a row spent far down, from step 5 on
     this.from = null;   // step at which the device began to look capped at 30 pictures a second
     this.capped = false;
   }
@@ -22,6 +23,7 @@ export class Ease {
   frame(dt) {
     if (dt > 0.2) return false; // a hiccup, not a trend
     this.dt = lerp(this.dt, dt, 0.08);
+    this.low = this.step >= 5 ? this.low + dt : 0;
     if ((this.t += dt) < 2) return false;
     this.t = 0;
     const was = this.step, thirty = Math.abs(this.dt - 1 / 30) < 0.0012;

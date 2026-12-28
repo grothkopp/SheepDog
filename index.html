@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -14,11 +14,33 @@
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="stylesheet" href="/src/ui/style.css">
+<style>
+/* the loading picture: here instead of in style.css, so that it is there before anything else has loaded */
+html, body { margin: 0; background: #a9bdb8; }
+#splash { position: fixed; inset: 0; z-index: 4; overflow: hidden; color: #f8f6ea; transition: opacity 1.1s; }
+#splash.gone { opacity: 0; pointer-events: none; }
+#splash .scene { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+#splash .mark { position: absolute; left: calc(5vw + env(safe-area-inset-left, 0px)); top: 8.5vh; width: min(41vw - 1.25 * env(safe-area-inset-left, 0px), 92vh); filter: drop-shadow(0 2px 3px rgba(16, 40, 36, .5)) drop-shadow(0 0 16px rgba(16, 40, 36, .35)); animation: come 1s .15s both; }
+#splash p { position: absolute; left: calc(5vw + env(safe-area-inset-left, 0px)); bottom: calc(6vh + env(safe-area-inset-bottom, 0px)); margin: 0; font: 600 clamp(14px, 4vh, 24px) Cabin, 'Gill Sans', sans-serif; text-shadow: 0 1px 6px rgba(12, 30, 28, .7); animation: come 1s .5s both, breathe 2.6s 1.5s ease-in-out infinite alternate; }
+#splash p[lang=de], html[lang=de] #splash p[lang=en] { display: none; }
+html[lang=de] #splash p[lang=de] { display: block; }
+@keyframes come { from { opacity: 0; } }
+@keyframes breathe { to { opacity: .55; } }
+</style>
+<script>
+try { document.documentElement.lang = JSON.parse(localStorage.getItem('sheepdog.v1') || '{}').tongue || (/^de/i.test(navigator.language) ? 'de' : 'en'); } catch (e) { /* stays English */ }
+</script>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="A Sheepdog’s Tale"></canvas>
 <div id="shade"></div>
 <div id="ui"></div>
+<div id="splash">
+<img class="scene" src="/src/ui/splash.jpg" alt="">
+<img class="mark" src="/src/ui/wordmark.svg" alt="A Sheepdog’s Tale">
+<p lang="en">The mist is coming in …</p>
+<p lang="de">Der Nebel zieht auf …</p>
+</div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

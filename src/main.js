@@ -5,6 +5,10 @@ import { byId } from './levels/index.js';
 installChunks();
 initGlobals();
 
+// first let the loading picture appear, the landscape keeps the device busy for a while
+await document.querySelector('#splash img')?.decode?.().catch(() => {});
+await new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 300); });
+
 const game = new Game(document.getElementById('view'));
 const start = new URLSearchParams(location.search).get('l');
 if (game.debug) window.game = game; // used by the screenshot tools
