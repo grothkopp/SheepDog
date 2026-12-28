@@ -21,6 +21,7 @@ import { UI } from './ui/ui.js';
 import { Beam } from './gfx/beam.js';
 import { Screen } from './gfx/screen.js';
 import { Ease } from './ease.js';
+import { startQuality, tooMuch } from './device.js';
 import { store, save } from './ui/store.js';
 import { LEVELS, byId } from './levels/index.js';
 import { clamp, damp, lerp, smooth, noise2 } from './core.js';
@@ -39,9 +40,8 @@ export class Game {
     this.showTour = params.has('tour');
     this.showLesson = params.has('lesson');
     if (this.debug) { this.G = G; this.snapshot = (kind) => this.#photo(kind, this.life.spots.find((s) => s.kind === kind)?.a); }
-    // an iPhone never admits to more than 4 cores, so 4 is no sign of weakness
-    const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4;
-    this.quality = store.quality ?? (params.has('q') ? Number(params.get('q')) : coarse ? (cores >= 4 ? 1 : 0) : 2);
+    this.asked = params.has('q') ? Number(params.get('q')) : null;
+    this.quality = this.#wanted();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.shadowMap.enabled = true;
@@ -81,13 +81,21 @@ export class Game {
 
   settings() {
     this.audio.setVolume({ sound: loudness(store.sound), music: loudness(store.music) });
-    if (store.quality != null && store.quality !== this.quality) {
-      this.quality = store.quality;
-      this.ease = new Ease(store.ease = 0);
-      this.scale = 1;
-      this.reloadOnResume = true;
-      this.resize();
-    }
+    if (this.#requality()) this.reloadOnResume = true;
+  }
+
+  /** Picked in the menu, or else what suits the device. */
+  #wanted() {
+    return store.quality ?? this.asked ?? startQuality({ model: window.sheepdogModel, coarse: matchMedia('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, most: store.most });
+  }
+  #requality() {
+    const q = this.#wanted();
+    if (q === this.quality) return false;
+    this.quality = q;
+    this.ease = new Ease(store.ease = 0);
+    this.scale = 1;
+    this.resize();
+    return true;
   }
 
   resize() {
@@ -103,6 +111,7 @@ export class Game {
   // ---- levels ------------------------------------------------------------------------------
 
   load(id) {
+    this.#requality(); // the last level may have shown that this one should be simpler
     if (this.world) { for (const a of [this.pip, this.bailey, this.herd]) a?.crowd?.dispose(); this.shades.dispose(); this.world.dispose(); this.world = null; }
     const level = byId(id), w = (this.world = new World(level, this.quality));
     this.land = w.land;
@@ -680,6 +689,7 @@ export class Game {
     if (scale !== this.scale) { this.scale = scale; this.resize(); }
     this.world?.ground.setDensity(grass);
     store.ease = this.ease.step;
+    if (store.quality == null && this.asked == null && tooMuch(this.ease, this.quality)) store.most = this.quality - 1; // from the next level on
     save();
   }
 }

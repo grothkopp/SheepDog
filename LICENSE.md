@@ -4,7 +4,7 @@ In diesem Repository liegen Teile mit unterschiedlichen Rechten. **Es ist als Ga
 
 ## Tiermodelle und Animationen: gekauft, nicht Open Source
 
-Betrifft alle Dateien in [`public/animals/`](public/animals/) und deren Kopien auf der veröffentlichten Spielseite und in der iPhone-App, also Modelle, Skelette, Animationen und Texturen von Hund und Schafen. Dasselbe gilt für die daraus gerenderten Porträts `src/ui/pip.jpg` und `src/ui/bailey.jpg`.
+Betrifft alle Dateien in [`public/animals/`](public/animals/) und deren Kopien auf der veröffentlichten Spielseite und in der iPhone-App, also Modelle, Skelette, Animationen und Texturen von Hund und Schafen. Dasselbe gilt für die daraus gerenderten Bilder: die Porträts `src/ui/pip.jpg` und `src/ui/bailey.jpg`, das Ladebild `src/ui/splash.jpg` (auch in `ios/`), den Schriftzug `src/ui/wordmark.svg` und die App-Symbole.
 
 - Die Vorlagen sind gekaufte Inhalte Dritter. Die Rechte daran liegen bei ihren Urhebern. Dieses Projekt nutzt sie mit einer eigenen, nicht übertragbaren Lizenz als festen Teil des Spiels.
 - Mit diesem Repository wird **kein** Recht an diesen Dateien weitergegeben. Sie dürfen nicht herausgelöst, umgewandelt, weitergegeben, verkauft oder in anderen Projekten verwendet werden.
@@ -34,6 +34,7 @@ Für den Code des Spiels wurde bisher keine Open-Source-Lizenz vergeben. Alle Re
 | [three.js](https://github.com/mrdoob/three.js), darin meshoptimizer | MIT |
 | [Capacitor](https://github.com/ionic-team/capacitor) (nur in der iPhone-App) | MIT |
 | Schrift [Cabin](https://fontsource.org/fonts/cabin) | SIL Open Font License 1.1 |
+| Schrift [Almendra](https://fontsource.org/fonts/almendra), als Umrisse im Schriftzug des Titels | SIL Open Font License 1.1 |
 
 ## In short
 

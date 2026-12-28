@@ -19,7 +19,7 @@ Spielen: https://grothkopp.github.io/SheepDog/
 
 Auf dem Wegweiser öffnet jede Landschaft eine kleine Karte mit ihren drei Wegen. Jedes Level zeigt zuerst das Ziel im Sonnenlicht und fliegt dann zu Pip. Beim ersten Start erklärt eine kurze Einführung das Wischen, auf der Landzunge am Morgen eine zweite die beiden Hunde. Sie lässt sich überspringen und in den Einstellungen wieder zeigen. Eine Berührung kürzt den Flug ab.
 
-Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick umstellen. Dort gibt es auch Regler für Musik und Effekte, drei Grafikstufen und Englisch. Wird es auf einem Gerät langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück.
+Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick umstellen. Dort gibt es auch Regler für Musik und Effekte, drei Grafikstufen und Englisch. Ohne eigene Wahl richtet sich die Grafik nach dem Gerät: iPhones bis zum iPhone 11 beginnen sparsam, neuere und andere Handys mittel, Rechner schön (`src/device.js`). Wird es trotzdem langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück, und wenn das nicht reicht, ab dem nächsten Level die Grafikstufe. Die Sprache folgt dem Gerät: Deutsch oder sonst Englisch.
 
 ## Entwickeln
 
@@ -53,7 +53,7 @@ Die kopierten Spieldateien (`ios/App/App/public`) stehen nicht im Repository, na
 | `src/audio` | Geräusche, im Browser erzeugt. Bellen (`public/sound`) und Flöte (`public/music/clips`) sind Aufnahmen. `music.js` spielt die Songs als eine Playlist und merkt sich Song und Stelle |
 | `src/ui` | Oberfläche und Texte (Deutsch, Englisch) |
 | `ios`, `capacitor.config.json` | Hülle für die iPhone-App |
-| `tools` | `animals.mjs` packt die gekauften Modelle, dazu Karten, Modellansicht und Bildschirmfotos mit Playwright |
+| `tools` | `animals.mjs` packt die gekauften Modelle, `art.mjs` fotografiert App-Symbol und Ladebild im Spiel, dazu Karten, Modellansicht und Bildschirmfotos mit Playwright |
 
 Landschaft, Geräusche und die übrigen Tiere entstehen beim Laden aus Code. Hund und Schafe sind gekaufte Modelle mit Animationen in `public/animals`. Ohne diesen Ordner zeichnet das Spiel auch sie selbst.
 
