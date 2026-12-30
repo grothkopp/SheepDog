@@ -5,7 +5,7 @@ const base = { lang: device, sound: 0.7, music: 0.7, control: 'direct', quality:
 let data;
 try { data = { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { data = { ...base }; }
 if (data.v !== 3) { data.v = 3; data.control = 'direct'; } // leading Pip directly replaced the earlier ways to steer
-if (data.pic !== 1) { data.pic = 1; data.ease = 0; } // the steps now mean finer pictures than before, so measure again
+if (data.pic !== 2) { data.pic = 2; data.ease = 0; data.most = null; } // simpler graphics used to come far too soon, so measure again
 if (data.tongue === undefined) data.tongue = data.lang === device ? null : data.lang; // the language picked by hand, if any
 data.lang = data.tongue || device;
 for (const k of ['sound', 'music']) if (typeof data[k] !== 'number') data[k] = data[k] === false ? 0 : base[k]; // used to be on or off

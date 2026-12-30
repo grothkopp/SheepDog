@@ -16,6 +16,7 @@ const svg = (d, vb = '0 0 48 48') => `<svg viewBox="${vb}" aria-hidden="true">${
 const ICON = {
   sheep: svg('<path d="M12 27c-4-1-4-7 0-8 0-5 6-7 9-4 3-4 10-3 11 1 5-1 8 4 5 8 2 4-2 8-6 6-3 3-8 3-10 0-4 2-9 1-9-3z" fill="currentColor"/><path d="M17 31v7M22 32v6M29 32v6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M36 19c4-2 8 1 8 4s-3 4-6 3-5-5-2-7z" fill="currentColor" stroke="rgba(30,45,40,.55)" stroke-width="1.4"/>'),
   paw: svg('<path d="M24 24c5 0 11 7 11 12 0 6-6 5-11 4-5 1-11 2-11-4 0-5 6-12 11-12zM17 9c4-1 6 11 2 12s-6-11-2-12zM31 9c-4-1-6 11-2 12s6-11 2-12zM7 19c4-2 9 6 6 9s-10-7-6-9zM41 19c-4-2-9 6-6 9s10-7 6-9z" fill="currentColor"/>'),
+  play: svg('<path d="M15 9.5c0-2 2-3 3.6-2L40 21.6c1.7 1.1 1.7 3.7 0 4.8L18.6 40.5c-1.6 1-3.6 0-3.600-2z" fill="currentColor"/>'),
   pause: svg('<path d="M18 14v20M30 14v20" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>'),
 };
 
@@ -86,7 +87,7 @@ export class UI {
     });
     // one tap to where the year goes on
     const next = LEVELS.find((l) => !store.done[l.id]) || LEVELS[0], fresh = next === LEVELS[0];
-    const go = el('button', 'pill main go', `${fresh ? L.play : L.on}<small>${L.places[next.place][1]}, ${L.time[next.time]}</small>`);
+    const go = el('button', 'go', `<i>${ICON.play}</i><span><b>${fresh ? L.play : L.on}</b><small>${L.places[next.place][1]}, ${L.time[next.time]}</small></span>`);
     go.addEventListener('click', () => this.on.play(next.id));
     const foot = el('div', 'foot');
     const add = (label, f) => { const b = el('button', 'plain', label); b.addEventListener('click', f); foot.append(b); return b; };

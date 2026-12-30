@@ -119,9 +119,18 @@ svg { display: block; width: 100%; height: 100%; }
 #ui .plain { font-size: 1.4em; padding: .7em .1em; text-shadow: 0 1px 5px rgba(12, 30, 28, .6); border-bottom: 1.5px solid rgba(246, 245, 236, .45); pointer-events: none; }
 .is-title .foot .plain, .is-album .plain { pointer-events: auto !important; }
 
-#ui .go { position: absolute; left: calc(5vw + var(--sl)); top: calc(8.5vh + min(18.5em, 20vw)); text-align: left; line-height: 1.15; }
+#ui .go { position: absolute; left: calc(5vw + var(--sl)); top: calc(8.5vh + min(18.5em, 20vw)); display: flex; align-items: center; gap: 1em; min-width: 23em; height: 6.6em; padding: 0 4.4em 0 1.5em; text-align: left; color: #191c1b; filter: drop-shadow(0 .3em .45em rgba(10, 26, 24, .42)); transform: rotate(-1.2deg); transform-origin: 0 50%; transition: transform .2s; animation: beckon 3.6s ease-in-out 2s infinite; }
+/* a signpost arm like those on the right, but in the yellow of gorse: the one to press */
+.go::before, .go::after { content: ''; position: absolute; inset: 0; background: #191c1b; clip-path: polygon(0 0, calc(100% - 3.1em) 0, 100% 50%, calc(100% - 3.1em) 100%, 0 100%); }
+.go::after { inset: .2em .3em .2em .2em; background: linear-gradient(178deg, #ffdc72, #f3b52f); }
+.go > * { position: relative; z-index: 1; }
+.go i { flex: none; display: grid; place-items: center; width: 3.9em; height: 3.9em; border-radius: 50%; background: #191c1b; color: #ffdc72; }
+.go i svg { width: 2.3em; height: 2.3em; }
+.go b { display: block; font-size: 2.35em; line-height: 1.05; font-weight: 700; white-space: nowrap; }
+#ui .go:active { transform: rotate(-1.2deg) translateX(.5em); animation: none; }
+@keyframes beckon { 0%, 70%, 100% { translate: 0; } 82% { translate: .55em 0; } }
 .is-title #ui .go, .is-title .go { pointer-events: auto !important; }
-.go small { display: block; font-size: .8em; font-weight: 500; opacity: .75; }
+.go small { display: block; font-size: 1.2em; font-weight: 500; opacity: .8; white-space: nowrap; }
 
 /* ---- a day at one place ---- */
 .day { display: flex; align-items: center; justify-content: center; gap: 3.2em; padding: 1.4em calc(2.4em + var(--sr)) 1.4em calc(2.4em + var(--sl)); }
@@ -191,4 +200,4 @@ svg { display: block; width: 100%; height: 100%; }
 .rotate svg { width: 6em; height: 6em; margin: 0 auto 1.2em; }
 .rotate p { max-width: 15em; line-height: 1.4; }
 @media (orientation: portrait) and (max-width: 700px) { .rotate { display: flex; } }
-@media (prefers-reduced-motion: reduce) { .count.tick { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .count.tick, #ui .go { animation: none; } }

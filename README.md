@@ -19,7 +19,7 @@ Spielen: https://grothkopp.github.io/SheepDog/
 
 Auf dem Wegweiser öffnet jede Landschaft eine kleine Karte mit ihren drei Wegen. Jedes Level zeigt zuerst das Ziel im Sonnenlicht und fliegt dann zu Pip. Beim ersten Start erklärt eine kurze Einführung das Wischen, auf der Landzunge am Morgen eine zweite die beiden Hunde. Sie lässt sich überspringen und in den Einstellungen wieder zeigen. Eine Berührung kürzt den Flug ab.
 
-Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick umstellen. Dort gibt es auch Regler für Musik und Effekte, drei Grafikstufen und Englisch. Ohne eigene Wahl richtet sich die Grafik nach dem Gerät: iPhones bis zum iPhone 11 beginnen sparsam, neuere und andere Handys mittel, Rechner schön (`src/device.js`). Wird es trotzdem langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück, und wenn das nicht reicht, ab dem nächsten Level die Grafikstufe. Die Sprache folgt dem Gerät: Deutsch oder sonst Englisch.
+Im Pausemenü lässt sich die Steuerung auf „Finger zeigt“ oder Daumenstick umstellen. Dort gibt es auch Regler für Musik und Effekte, drei Grafikstufen und Englisch. Ohne eigene Wahl richtet sich die Grafik nach dem Gerät: iPhones bis zum iPhone 11 beginnen sparsam, neuere und andere Handys mittel, Rechner schön (`src/device.js`). Ab dem iPhone 15 Pro schaltet das Spiel nicht von selbst unter mittel. Wird es trotzdem langsam, nimmt das Spiel Auflösung, Gras und Schatten von selbst zurück, und wenn das nicht reicht, ab dem nächsten Level die Grafikstufe. Die Sprache folgt dem Gerät: Deutsch oder sonst Englisch.
 
 ## Entwickeln
 

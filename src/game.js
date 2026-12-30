@@ -181,6 +181,7 @@ export class Game {
   async toTitle() {
     const id = LEVELS.find((l) => !store.done[l.id])?.id || LEVELS[Math.floor(Math.random() * LEVELS.length)].id;
     await this.#swap(id, () => { this.state = 'title'; this.halted = false; this.ui.show('title'); });
+    if (window.sheepdogModel) this.unlock(); // the app may play sound before anybody has touched the screen, a browser may not
   }
 
   play(id, tour = !this.debug || this.showTour) {
