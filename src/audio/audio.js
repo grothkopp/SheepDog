@@ -31,9 +31,11 @@ export class Audio {
   /** Must be called from a tap, except in the app. */
   start(ctx) {
     if (this.ready) { this.ctx.resume?.(); return; }
+    // only Safari knows this. The app starts to play by itself, so it stays quiet when the ringer is off; on the web
+    // somebody has tapped, and there it plays all the same
+    try { navigator.audioSession.type = window.sheepdogModel ? 'ambient' : 'playback'; } catch { /* other browsers */ }
     const c = (this.ctx = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }));
     c.resume?.();
-    try { navigator.audioSession.type = 'playback'; } catch { /* only Safari: play even when the ringer is off */ }
     this.master = c.createGain();
     this.master.gain.value = 0;
     this.master.gain.linearRampToValueAtTime(0.9, c.currentTime + 2.5);
