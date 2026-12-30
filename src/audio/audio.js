@@ -28,7 +28,7 @@ export class Audio {
     this.near = { x: 0, z: 0, yaw: 0 };
   }
 
-  /** Must be called from a tap. */
+  /** Must be called from a tap, except in the app. */
   start(ctx) {
     if (this.ready) { this.ctx.resume?.(); return; }
     const c = (this.ctx = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }));

@@ -19,7 +19,7 @@ const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfA
 
 export class Music {
   /**
-   * Must be made inside a tap: phones only let players start later that have been started by hand.
+   * Must be made inside a tap, except in the app: browsers on phones only let players start later that have been started by hand.
    * memory.tune is { id, at }, the song and the second it has got to; save() writes it down.
    */
   constructor(ctx, out, { memory = {}, save = () => {}, make = () => new window.Audio(), rest = () => 18 + Math.random() * 20 } = {}) {
